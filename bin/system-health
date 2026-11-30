@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# system-health — report memory, disk and /tmp pressure.
+# system-health — report memory, disk and /tmp pressure, plus hardware faults.
 #
 # Usage:
 #   system-health              only prints the resources that crossed a threshold
@@ -12,6 +12,15 @@
 #   SYSHEALTH_DISK_THRESHOLD  default 90
 #   SYSHEALTH_TMP_THRESHOLD   default 70
 #   SYSHEALTH_CRITICAL_MARGIN default 5   (over threshold + margin renders red)
+#
+# Hardware checks always print when they find something:
+#   PCIe links running below their max width, kernel hardware errors this boot
+#   (GPU Xid, MCE, EDAC, PCIe AER, disk I/O, thermal throttling), the same for
+#   the previous boot, high CPU/GPU/NVMe temperatures and missing hwmon chips.
+#   SYSHEALTH_CPU_TEMP        default 90  (°C)
+#   SYSHEALTH_GPU_TEMP        default 85  (°C)
+#   SYSHEALTH_NVME_TEMP       default 70  (°C)
+#   SYSHEALTH_HWMON_EXPECT    default "nct6687" (space separated chip names)
 
 set -uo pipefail
 
@@ -122,12 +131,109 @@ function collect_tmp {
     add_row "/tmp" "$used" "$size" "$TMP_THRESHOLD"
 }
 
+hw_segments=()
+
+function add_hw {
+    tripped=1
+    hw_segments+=("$1")
+}
+
+function check_pcie_links {
+    local dev class cur max name
+    for dev in /sys/bus/pci/devices/*; do
+        [[ -r $dev/current_link_width && -r $dev/max_link_width ]] || continue
+        class=$(<"$dev/class")
+        [[ $class == 0x03* ]] || continue
+        cur=$(<"$dev/current_link_width")
+        max=$(<"$dev/max_link_width")
+        ((cur > 0 && max > 0 && cur < max)) || continue
+        name=${dev##*/}
+        add_hw "${RED}gpu pcie x${cur}/x${max}${RESET} ${DIM}${name#0000:} reseat card${RESET}"
+    done
+}
+
+KERNEL_HW_PATTERN='NVRM: Xid|fallen off the bus|\[Hardware Error\]|EDAC .*(CE|UE) |AER: (Corrected|Uncorrected|Multiple)|I/O error, dev|nvme.*(timeout|controller is down)|ata[0-9.]+: (failed command|exception)|temperature above threshold'
+
+function summarize_kernel_hw {
+    awk '
+        /NVRM: Xid|fallen off the bus/ { c["gpu xid"]++; next }
+        /\[Hardware Error\]/ { c["mce"]++; next }
+        /EDAC/ { c["ecc"]++; next }
+        /AER:/ { c["pcie aer"]++; next }
+        /I\/O error|nvme|ata[0-9]/ { c["disk"]++; next }
+        /temperature above threshold/ { c["throttle"]++; next }
+        END { sep = ""; for (k in c) { printf "%s%s %d", sep, k, c[k]; sep = ", " } }'
+}
+
+function check_kernel_log {
+    command -v journalctl >/dev/null || return 0
+    local now prev cache_dir boot_id cache
+    now=$(journalctl -k -b 0 -q -o cat --no-pager -g "$KERNEL_HW_PATTERN" 2>/dev/null | summarize_kernel_hw)
+    [[ -n $now ]] && add_hw "${RED}kernel ${now}${RESET} ${DIM}this boot${RESET}"
+
+    boot_id=$(</proc/sys/kernel/random/boot_id)
+    cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/system-health"
+    cache="$cache_dir/prev-boot-$boot_id"
+    if [[ -f $cache ]]; then
+        prev=$(<"$cache")
+    else
+        prev=$(journalctl -k -b -1 -q -o cat --no-pager -g "$KERNEL_HW_PATTERN" 2>/dev/null | summarize_kernel_hw)
+        mkdir -p "$cache_dir" && find "$cache_dir" -name 'prev-boot-*' -delete 2>/dev/null
+        printf '%s' "$prev" >"$cache"
+    fi
+    [[ -n $prev ]] && add_hw "${YELLOW}kernel ${prev}${RESET} ${DIM}last boot${RESET}"
+}
+
+function check_temps {
+    local hw name input temp limit label
+    for hw in /sys/class/hwmon/hwmon*; do
+        name=$(<"$hw/name")
+        case $name in
+            coretemp | k10temp | zenpower) input=$hw/temp1_input limit=${SYSHEALTH_CPU_TEMP:-90} label=cpu ;;
+            nvme) input=$hw/temp1_input limit=${SYSHEALTH_NVME_TEMP:-70} label=nvme ;;
+            *) continue ;;
+        esac
+        [[ -r $input ]] || continue
+        temp=$(($(<"$input") / 1000))
+        ((temp >= limit)) && add_hw "${RED}${label} ${temp}°C${RESET}"
+    done
+
+    command -v nvidia-smi >/dev/null || return 0
+    temp=$(timeout 1 nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -n 1)
+    temp=${temp%%.*}
+    [[ $temp =~ ^[0-9]+$ ]] || return 0
+    ((temp >= ${SYSHEALTH_GPU_TEMP:-85})) && add_hw "${RED}gpu ${temp}°C${RESET}"
+}
+
+function check_hwmon_chips {
+    local chip found hw
+    for chip in ${SYSHEALTH_HWMON_EXPECT-nct6687}; do
+        found=0
+        for hw in /sys/class/hwmon/hwmon*; do
+            [[ $(<"$hw/name") == "$chip"* ]] && found=1 && break
+        done
+        ((found)) || add_hw "${YELLOW}${chip} missing${RESET} ${DIM}no fan control${RESET}"
+    done
+}
+
 collect_memory
 collect_disks
 collect_tmp
+check_pcie_links
+check_kernel_log
+check_temps
+check_hwmon_chips
 
 if [[ $mode == "quiet" ]]; then
     exit $((tripped ? 1 : 0))
+fi
+
+if ((${#hw_segments[@]} > 0)); then
+    hw_line=${hw_segments[0]}
+    for segment in "${hw_segments[@]:1}"; do
+        hw_line+="${DIM}  ·  ${RESET}${segment}"
+    done
+    printf '  %s▲%s  %shw%s  %s\n' "$RED" "$RESET" "$BOLD" "$RESET" "$hw_line"
 fi
 
 ((${#segments[@]} == 0)) && exit 0

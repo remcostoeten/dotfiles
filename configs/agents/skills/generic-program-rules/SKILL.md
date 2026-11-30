@@ -72,7 +72,7 @@ Before finishing, search the diff for added comments with `rg` (fall back to `gr
 
 ### Name types after what a value represents
 
-Values with a stable domain meaning get a named alias, never a bare primitive. Declare shared semantic aliases once in `src/store/semantic.ts` and import them from there; never redeclare them.
+Values with a stable domain meaning get a named alias, never a bare primitive. Declare shared semantic aliases once in `src/types/semantics.ts` and import them from there; never redeclare them.
 
 ```ts
 export type ID = string
@@ -147,6 +147,10 @@ No chained type assertions, no widen-then-assert, no known-value widening, no `u
 Resolve with inference, `as const`, `satisfies`, named owner contracts and boundary parsing. Never suppress a rule, weaken its severity, add unsafe casts, or mechanically launder types to make lint pass.
 
 ## Working habits
+
+### Tests mirror the source
+
+Tests live in the root `tests` folder with the same paths as `src`. `src/lib/dates.ts` is tested by `tests/lib/dates.test.ts`. Never place tests next to the source file.
 
 ### Preserve unrelated work
 

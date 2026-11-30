@@ -3,10 +3,10 @@ gamemoded.service
 kearnd.service
 nvibrant.service
 openrazer-daemon.service
+phonedrop-tunnel.service
 phonedrop.service
 pipewire-pulse.service
 pipewire.service
-remcorder.service
 rotatecam-ffmpeg.service
 wireplumber.service
 xdg-user-dirs.service
@@ -17,3 +17,4 @@ pipewire-pulse.socket
 pipewire.socket
 speech-dispatcher.socket
 twg-upkeep.timer
+xxl-refresh-session.timer

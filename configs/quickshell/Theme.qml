@@ -10,9 +10,10 @@ Singleton {
     property color accent: "#ff6b2c"
     property color text: "#e6e1d6"
     property color bar: "#1c1c1c"
+    property real barOpacity: 0.35
     readonly property color glassTint: "#0a0a0c"
     readonly property real glassOpacity: 0.3
-    readonly property real glassOpacityOpen: 0.5
+    readonly property real glassOpacityOpen: 0.85
     readonly property color glassSheen: Qt.rgba(1, 1, 1, 0.035)
     readonly property color glassSpecular: Qt.rgba(1, 1, 1, 0.5)
     readonly property color glassSpecularDim: Qt.rgba(1, 1, 1, 0.06)
@@ -50,6 +51,9 @@ Singleton {
     readonly property string glyphPause: String.fromCodePoint(0xf03e4)
     readonly property string glyphPrevious: String.fromCodePoint(0xf04ae)
     readonly property string glyphNext: String.fromCodePoint(0xf04ad)
+    readonly property string glyphShuffle: String.fromCodePoint(0xf049d)
+    readonly property string glyphRepeat: String.fromCodePoint(0xf0456)
+    readonly property string glyphRepeatOnce: String.fromCodePoint(0xf0458)
     readonly property string glyphVolume: String.fromCodePoint(0xf057e)
     readonly property string glyphVolumeMedium: String.fromCodePoint(0xf0580)
     readonly property string glyphVolumeLow: String.fromCodePoint(0xf057f)
@@ -57,6 +61,10 @@ Singleton {
     readonly property string glyphUpdates: String.fromCodePoint(0xf0162)
     readonly property string glyphOffline: String.fromCodePoint(0xf0319)
     readonly property string glyphClose: String.fromCodePoint(0xf0156)
+    readonly property string glyphPower: String.fromCodePoint(0xf0425)
+    readonly property string glyphRestart: String.fromCodePoint(0xf0709)
+    readonly property string glyphBios: String.fromCodePoint(0xf061a)
+    readonly property string glyphSleep: String.fromCodePoint(0xf0904)
 
     function pickFont(candidates) {
         const installed = Qt.fontFamilies();

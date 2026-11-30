@@ -9,15 +9,46 @@ Singleton {
     id: root
 
     readonly property var players: Mpris.players.values
-    readonly property MprisPlayer player: players.find(candidate => candidate.isPlaying) ?? players[0] ?? null
+    readonly property MprisPlayer playingNow: players.find(candidate => candidate.isPlaying) ?? null
+    property MprisPlayer chosen: null
+    property MprisPlayer lastActive: null
+    readonly property MprisPlayer player: [chosen, playingNow, lastActive].find(candidate => candidate && players.includes(candidate)) ?? players[0] ?? null
+    readonly property int playerIndex: players.indexOf(player)
     readonly property bool playing: player?.isPlaying ?? false
     readonly property bool active: (player?.trackTitle ?? "") !== ""
     readonly property string trackLine: [player?.trackTitle ?? "", player?.trackArtist ?? ""].filter(part => part !== "").join("  ·  ")
     readonly property string artUrl: player?.trackArtUrl ?? ""
     readonly property bool hasLength: (player?.lengthSupported ?? false) && player.length > 0
     readonly property real progress: hasLength ? Math.min(1, player.position / player.length) : 0
+    readonly property bool canSeek: hasLength && (player?.canSeek ?? false)
     readonly property var silence: [0, 0, 0, 0, 0, 0, 0, 0]
     property var levels: silence
+
+    onPlayingNowChanged: Qt.callLater(root.follow)
+
+    function follow() {
+        if (!root.playingNow)
+            return;
+        root.lastActive = root.playingNow;
+        if (root.chosen !== root.playingNow)
+            root.chosen = null;
+    }
+
+    function cyclePlayer(delta) {
+        if (players.length < 2)
+            return;
+        root.chosen = players[(playerIndex + delta + players.length) % players.length];
+    }
+
+    function seekTo(fraction) {
+        if (root.canSeek)
+            root.player.position = Math.max(0, Math.min(1, fraction)) * root.player.length;
+    }
+
+    function seekBy(seconds) {
+        if (root.canSeek)
+            root.player.position = Math.max(0, Math.min(root.player.length, root.player.position + seconds));
+    }
 
     function formatTime(seconds) {
         const whole = Math.max(0, Math.floor(seconds));

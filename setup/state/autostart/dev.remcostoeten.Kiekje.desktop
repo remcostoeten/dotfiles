@@ -2,7 +2,7 @@
 Type=Application
 Name=Kiekje
 Comment=Start the Kiekje tray at login
-Exec=kiekje daemon
+Exec=/home/remcostoeten/.cargo/bin/kiekje daemon
 Icon=dev.remcostoeten.Kiekje
 Terminal=false
 NoDisplay=true

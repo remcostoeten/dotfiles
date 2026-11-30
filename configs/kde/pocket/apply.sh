@@ -15,7 +15,8 @@ kreadconfig6 --file kdeglobals --group General --key ColorScheme > "$backup/colo
 echo "$backup" > ~/.local/share/rice-backups/latest-pocket
 
 sudo pacman -S --needed --noconfirm quickshell matugen
-"$(command -v yay || command -v paru)" -S --needed --noconfirm otf-departure-mono spicetify-bin
+"$(command -v yay || command -v paru)" -S --needed --noconfirm otf-departure-mono spicetify-bin \
+  kwin-effects-better-blur-dx kwin-effect-rounded-corners
 
 plasma-apply-desktoptheme default
 qdbus6 org.kde.kded6 /modules/gtkconfig org.kde.GtkConfig.setGtkTheme Breeze
@@ -32,9 +33,17 @@ kwriteconfig6 --file kwinrulesrc --group pocket-no-titlebars --key Description "
 kwriteconfig6 --file kwinrulesrc --group pocket-no-titlebars --key noborder true
 kwriteconfig6 --file kwinrulesrc --group pocket-no-titlebars --key noborderrule 2
 kwriteconfig6 --file kwinrulesrc --group pocket-no-titlebars --key types 33
+kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled false
+kwriteconfig6 --file kwinrc --group Plugins --key better_blur_dxEnabled true
+kwriteconfig6 --file kwinrc --group Plugins --key kwin4_effect_shapecornersEnabled true
+kwriteconfig6 --file kwinrc --group Round-Corners --key Size 14
+kwriteconfig6 --file kwinrc --group Round-Corners --key InactiveCornerRadius 14
+kwriteconfig6 --file kwinrc --group Round-Corners --key ActiveOutlineUsePalette true
+kwriteconfig6 --file kwinrc --group Round-Corners --key ActiveOutlineUseCustom false
 qdbus6 org.kde.KWin /KWin reconfigure
 
-qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$here/layout.js")"
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+  "var colorizerSettings = $(cat "$here/panel-colorizer.json"); $(cat "$here/layout.js")"
 
 mkdir -p ~/.config/autostart
 ln -sf "$here/quickshell.desktop" ~/.config/autostart/pocket-quickshell.desktop

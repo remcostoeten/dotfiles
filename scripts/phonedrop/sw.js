@@ -1,4 +1,4 @@
-const CACHE = 'phonedrop-shell-v2';
+const CACHE = 'phonedrop-shell-v3';
 const SHELL = ['/', '/icon.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

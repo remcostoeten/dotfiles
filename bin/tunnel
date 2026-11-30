@@ -1,0 +1,71 @@
+#!/bin/sh
+
+usage() {
+    echo "Open a tunnel under tunnel.regeljelease.dev"
+    echo ""
+    echo "Usage: $0 [-h] <http|https> <localport> [subdomain] [args...]"
+    echo "  -h: show this help text and exit"
+    echo ""
+    echo "  <http|https> specifies whether the local server expects HTTP or HTTPS"
+    echo "  <localport> specifies the port the local server listens on."
+    echo "              use <host>:<port> if the server is not on localhost."
+    echo "  [subdomain] specifies an optional chosen subdomain to use"
+    echo "  [args...] are optional arguments sent to Sish. For example:"
+    echo '    host-header=something.localhost rewrites the host header'
+    echo '    log-format=json sends logs to your client in JSON format'
+    echo '    deadline=15m closes the connection after 15 minutes'
+}
+
+while getopts "h" arg; do
+    case "$arg" in
+        h) usage; exit ;;
+        *) usage; exit 1 ;;
+    esac
+done
+
+shift $((OPTIND-1))
+
+if [ $# -lt 2 ]; then
+    usage
+    exit 1
+fi
+
+type="$1"
+host="localhost"
+port="$2"
+
+case "$port" in
+    :*)
+        port="${port##*:}"
+        ;;
+    *:*)
+        host="${port%:*}"
+        port="${port##*:}"
+        ;;
+esac
+
+name=""
+if [ $# -ge 3 ]; then
+    name="$3"
+    shift 3
+else
+    shift 2
+fi
+
+case "$type" in
+    http)
+        remoteport=80
+        ;;
+    https)
+        remoteport=443
+        ;;
+    *) usage; exit 1 ;;
+esac
+
+if [ -n "$name" ]; then
+    remotename="$name:"
+else
+    remotename=""
+fi
+
+exec ssh -R "$remotename$remoteport:$host:$port" -p 2222 ssh.tunnel.regeljelease.dev "$@"

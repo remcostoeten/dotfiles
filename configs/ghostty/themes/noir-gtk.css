@@ -1,0 +1,40 @@
+tabbar {
+  background: transparent;
+  padding: 6px 12px 0 12px;
+}
+
+tabbar tabbox {
+  background: transparent;
+}
+
+tabbar tabbox tab {
+  min-height: 28px;
+  margin: 0 0 6px 0;
+  padding: 0 14px;
+  border: none;
+  border-radius: 0;
+  background: #1c1b1a;
+  color: #6b655c;
+}
+
+tabbar tabbox tab:hover {
+  background: #2a2826;
+  border: none;
+  color: #ece5d8;
+}
+
+tabbar tabbox tab:selected,
+tabbar tabbox tab:selected:hover {
+  background: #ff6b2c;
+  border: none;
+  color: #0f0e0d;
+}
+
+tabbar tabbox tab label {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+tabbar tabbox tab:selected label {
+  font-weight: 700;
+}

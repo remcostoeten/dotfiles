@@ -19,10 +19,24 @@ _k_friendly_name=Claude
 SHIFT+CTRL+grave=Ctrl+Shift+`,Ctrl+Shift+`,toggle_quick_terminal
 _k_friendly_name=Ghostty
 
+[com.onepassword.OnePassword]
+0F01BE1924F353DEF536AFF519EB44E8-=none,none,1Password shortcut:\s
+DA31F2374CF050AE9CD4F6474F6F9C3E-Ctrl+Shift+Space=none,Ctrl+Shift+Space,1Password shortcut: Ctrl+Shift+Space
+_k_friendly_name=1Password
+
+[com.t3tools.T3Code]
+_k_friendly_name=T3 Code (Nightly)
+t3-snap-shot-9e79e13f01102be1=Ctrl+Alt+Shift+S,Ctrl+Alt+Shift+S,Capture a window
+
+[com.t3tools.T3Code.Development]
+_k_friendly_name=T3 Code (Dev)
+t3-snap-shot-9e79e13f01102be1=none,Ctrl+Alt+Shift+S,Capture a window
+
 [dev.remcostoeten.Kiekje]
 _k_friendly_name=Kiekje
-capture-fullscreen=Meta+Shift+S,Shift+Print,Capture every screen
-capture-region=Meta+S,Print,Capture a region
+capture-fullscreen=Alt+Shift+S,Shift+Print,Capture every screen
+capture-region=Alt+S,Print,Capture a region
+capture-text=none,none,Copy the text in a region
 capture-window=none,none,Capture a window
 record=none,none,Start or stop a recording
 stop-recording=none,none,Cancel the recording (press Escape twice or hold it)
@@ -31,12 +45,8 @@ stop-recording=none,none,Cancel the recording (press Escape twice or hold it)
 _k_friendly_name=Kiekje Esc Test
 stop-recording=none,Esc,Cancel the recording
 
-[kaccess]
-Toggle Screen Reader On and Off=none,Meta+Alt+S,Toggle Screen Reader On and Off
-_k_friendly_name=Accessibility
-
 [kmix]
-_k_friendly_name=KMix
+_k_friendly_name=Audio Volume
 decrease-volume-Beep@HDA Intel PCH=none,none,Decrease volume of Beep on HDA Intel PCH
 decrease-volume-Capture 2@HDA Intel PCH=none,none,Decrease volume of Capture 2 on HDA Intel PCH
 decrease-volume-Capture@HDA Intel PCH=none,none,Decrease volume of Capture on HDA Intel PCH
@@ -160,8 +170,8 @@ Move Window to Desktop 6 and Follow=Alt+^,none,Move Window to Desktop 6 and Foll
 Move Window to Desktop 7 and Follow=Alt+&,none,Move Window to Desktop 7 and Follow
 Move Window to Desktop 8 and Follow=Alt+*,none,Move Window to Desktop 8 and Follow
 Move Window to Desktop 9 and Follow=Alt+(,none,Move Window to Desktop 9 and Follow
-MoveMouseToCenter=Meta+F6,Meta+F6,Move Mouse to Center
-MoveMouseToFocus=Meta+F5,Meta+F5,Move Mouse to Focus
+MoveMouseToCenter=Meta+F6,Meta+F6,Center Pointer in Screen
+MoveMouseToFocus=Meta+F5,Meta+F5,Center Pointer in Focused Window
 MoveZoomDown=none,none,Move Zoomed Area Downwards
 MoveZoomLeft=none,none,Move Zoomed Area to Left
 MoveZoomRight=none,none,Move Zoomed Area to Right
@@ -221,6 +231,7 @@ Switch to Screen Below=none,none,Switch to Screen Below
 Switch to Screen to the Left=none,none,Switch to Screen to the Left
 Switch to Screen to the Right=none,none,Switch to Screen to the Right
 Toggle Night Color=none,none,Suspend/Resume Night Light
+Toggle Show Compositing=none,none,Toggle “Show Compositing” effect
 Toggle Window Raise/Lower=none,none,Toggle Window Raise/Lower
 ToggleMouseClick=Meta+*,Meta+*,Toggle Mouse Click Animation
 TrackMouse=none,none,Track mouse
@@ -321,6 +332,36 @@ view_actual_size=Meta+0,Meta+0,Zoom to Actual Size
 view_zoom_in=Meta++\tMeta+=,Meta++\tMeta+=,Zoom In
 view_zoom_out=Meta+-,Meta+-,Zoom Out
 
+[kwin][$InverseAction]
+Cycle Overview Opposite=Cycle Overview
+Increase Opacity=Decrease Opacity
+MoveZoomLeft=MoveZoomRight
+MoveZoomUp=MoveZoomDown
+Switch One Desktop Up=Switch One Desktop Down
+Switch One Desktop to the Left=Switch One Desktop to the Right
+Switch Window Right=Switch Window Left
+Switch Window Up=Switch Window Down
+Switch to Next Desktop=Switch to Previous Desktop
+Switch to Previous Screen=Switch to Next Screen
+Switch to Screen Below=Switch to Screen Above
+Switch to Screen to the Right=Switch to Screen to the Left
+Walk Through Windows (Reverse)=Walk Through Windows
+Walk Through Windows Alternative (Reverse)=Walk Through Windows Alternative
+Walk Through Windows of Current Application=Walk Through Windows of Current Application (Reverse)
+Walk Through Windows of Current Application Alternative (Reverse)=Walk Through Windows of Current Application Alternative
+Window Grow Horizontal=Window Shrink Horizontal
+Window Grow Vertical=Window Shrink Vertical
+Window One Desktop Down=Window One Desktop Up
+Window One Desktop to the Right=Window One Desktop to the Left
+Window One Screen Up=Window One Screen Down
+Window One Screen to the Left=Window One Screen to the Right
+Window Pack Down=Window Pack Up
+Window Pack Right=Window Pack Left
+Window Raise=Window Lower
+Window to Next Desktop=Window to Previous Desktop
+Window to Next Screen=Window to Previous Screen
+view_zoom_in=view_zoom_out
+
 [mediacontrol]
 _k_friendly_name=Media Controller
 mediavolumedown=none,none,Media volume down
@@ -356,6 +397,8 @@ powerProfile=Battery\tMeta+B,Battery\tMeta+B,Switch Power Profile
 Slideshow Wallpaper Next Image=none,none,Next Wallpaper Image
 _k_friendly_name=plasmashell
 activate application launcher=none,Meta\tAlt+F1,Activate Application Launcher
+activate next task manager entry=Meta+Ctrl+PgDown,Meta+Ctrl+PgDown,Activate Next Task Manager Entry
+activate previous task manager entry=Meta+Ctrl+PgUp,Meta+Ctrl+PgUp,Activate Previous Task Manager Entry
 activate task manager entry 1=none,Meta+1,Activate Task Manager Entry 1
 activate task manager entry 10=none,none,Activate Task Manager Entry 10
 activate task manager entry 2=none,Meta+2,Activate Task Manager Entry 2
@@ -379,12 +422,14 @@ activate widget 78=none,none,Activate Contacts Widget
 activate widget 88=none,none,Activate Application Launcher Widget
 clear history=none,none,Clear Notification History
 clear-history=none,none,Clear Clipboard History
-clipboard_action=Meta+Ctrl+X,Meta+Ctrl+X,Automatic Action Popup Menu
+clipboard_action=none,none,Toggle Automatic Popping Up of Action Menu
 cycle-panels=Meta+Alt+P,Meta+Alt+P,Move keyboard focus between panels
 cycleNextAction=none,none,Next History Item
 cyclePrevAction=none,none,Previous History Item
 edit_clipboard=none,none,Edit Contents…
 manage activities=Meta+Q,Meta+Q,Show Activity Switcher
+move active task to left=Meta+Ctrl+Shift+PgUp,Meta+Ctrl+Shift+PgUp,Move Active Task Manager Entry Backward
+move active task to right=Meta+Ctrl+Shift+PgDown,Meta+Ctrl+Shift+PgDown,Move Active Task Manager Entry Forward
 next activity=none,none,Walk through activities
 previous activity=none,none,Walk through activities (Reverse)
 repeat_action=none,none,Manually Invoke Action on Current Clipboard
@@ -395,24 +440,34 @@ switch to next activity=none,none,Switch to Next Activity
 switch to previous activity=none,none,Switch to Previous Activity
 toggle do not disturb=none,none,Toggle do not disturb
 
+[remcorder]
+_k_friendly_name=Remcorder
+toggle-pause=none,Meta+Shift+P,Pause or resume recording
+toggle-recording=Meta+Alt+R,Meta+Shift+R,Start or stop recording
+
+[services][kitty.desktop]
+_launch=Alt+Shift+T
+
 [services][net.local.Kearn-volume-down.desktop]
-_launch=Meta+Shift+-
+_launch=none
 
 [services][net.local.Notch-panel.desktop]
 _launch=Meta+/
 
 [services][net.local.Terminal.desktop]
-_launch=Meta+Ctrl+3
+_launch=none
 
 [services][net.local.kearn-palette.desktop]
 _launch=Ctrl+Space
 
 [services][net.local.kearn-volume-up.desktop]
-_launch=Meta+Shift+=
+_launch=none
 
-[services][org.flameshot.Flameshot.desktop]
-Capture=none
-Launcher=none
+[services][org.kde.plasma.emojier.desktop]
+_launch=none
+
+[services][org.kde.screenreader.desktop]
+toggleScreenReader=none
 
 [speechtotextllm]
 _k_friendly_name=Speech to Text LLM

@@ -24,6 +24,66 @@ else
     alias find='find'
 end
 
+function __l_size_cache --argument-names dir
+    set -l cache_home ~/.cache
+    set -q XDG_CACHE_HOME; and set cache_home $XDG_CACHE_HOME
+    set -l key (printf %s (realpath -- $dir) | md5sum | string split -f1 " ")
+    echo $cache_home/l-sizes/$key
+end
+
+function __l_refresh_sizes --argument-names dir
+    set -l cache (__l_size_cache $dir)
+    if test -f $cache; and test (path mtime --relative $cache) -lt 3600
+        return
+    end
+    setsid -f $HOME/.config/dotfiles/bin/l-sizes $dir </dev/null >/dev/null 2>&1
+end
+
+function __l_with_cached_sizes
+    set -l dir $argv[1]
+    set -l base $argv[2..-1]
+    set -l cache (__l_size_cache $dir)
+    set -l rows (eza $base $dir)
+    set -l names (eza -1 --icons=never --color=never --no-quotes --group-directories-first -s modified -r $dir)
+
+    if not test -f $cache; or test (count $rows) -ne (math (count $names) + 1)
+        printf "%s\n" $rows
+        return
+    end
+
+    set -l known
+    set -l sizes
+    for line in (cat $cache)
+        set -l parts (string split \t -- $line)
+        set -l index (contains -i -- $parts[1] $known)
+        if test -n "$index"
+            set sizes[$index] $parts[2]
+        else
+            set -a known $parts[1]
+            set -a sizes $parts[2]
+        end
+    end
+
+    echo $rows[1]
+    for i in (seq (count $names))
+        set -l row $rows[(math $i + 1)]
+        set -l index (contains -i -- $names[$i] $known)
+        if test -n "$index"
+            set -l size $sizes[$index]
+            set -l trim (math (string length -- $size) - 1)
+            # Captures the padding and color codes before the placeholder dash in the size column.
+            set -l prefix (string match -rg '^((?:\s|\x1b\[[0-9;]*m)*)-' -- $row)
+            if test -n "$prefix"
+                set -l rest (string sub -s (math (string length -- $prefix) + 2) -- $row)
+                set -l padding $prefix
+                test $trim -gt 0; and set padding (string replace -r "^ {1,$trim}" "" -- $prefix)
+                set row "$padding$size$rest"
+            end
+        end
+        echo $row
+    end
+end
+
 # DOCSTRING: Custom list command showing size and name with ricer styling
 function l
     if contains -- -h $argv; or contains -- --help $argv
@@ -61,7 +121,6 @@ function l
             "--git|Git status per file" \
             "--git-repos|Branch and state per repo folder" \
             "#Sizes" \
-            "--total-size|Recursive folder size" \
             "-b, --binary|Binary prefixes (KiB, MiB)" \
             "-B, --bytes|Raw bytes" \
             "-S, --blocksize|Allocated blocks" \
@@ -86,7 +145,7 @@ function l
             "l -a apps|Hidden files in apps" \
             "l --git -s modified -r|Recently changed first, with git status" \
             "l -T -L 2 --git-ignore|Two-level tree without ignored files" \
-            "l -D --total-size|Folder sizes" \
+            "l -D -s size|Folders, biggest first" \
             "l --header --time-style=iso|Header row and ISO dates"
 
         set -l width 80
@@ -133,5 +192,44 @@ function l
         return 0
     end
 
-    eza -l --icons=always --color=always --group-directories-first --header --git --no-user --no-permissions --time-style=relative -s modified -r $argv
+    set -l extra
+    set -l path_count 0
+    for arg in $argv
+        test -e "$arg"; and set path_count (math $path_count + 1)
+    end
+    # Matches short flag clusters containing T or R, plus their long forms.
+    if test $path_count -gt 1; and not string match -qr -- '^(-[^-]*[TR]|--tree$|--recurse$)' $argv
+        set -a extra -d
+    end
+
+    set -l base -l --icons=always --color=always --group-directories-first --header --git --no-user --no-permissions --time-style=relative -s modified -r $extra
+
+    set -l single_dir
+    if test (count $argv) -eq 0
+        set single_dir .
+    else if test (count $argv) -eq 1; and test -d "$argv[1]"
+        set single_dir $argv[1]
+    end
+
+    if test -n "$single_dir"; and test -f (__l_size_cache $single_dir)
+        __l_refresh_sizes $single_dir
+        __l_with_cached_sizes $single_dir $base
+        return
+    end
+
+    # Recursive sizes can take minutes in huge folders, so fall back to the instant listing.
+    set -l output (timeout --foreground 0.3 eza $base --total-size $argv)
+    set -l code $status
+    if test $code -ne 124
+        test (count $output) -gt 0; and printf "%s\n" $output
+        return $code
+    end
+
+    if test -n "$single_dir"
+        __l_refresh_sizes $single_dir
+        __l_with_cached_sizes $single_dir $base
+        return
+    end
+
+    eza $base $argv
 end

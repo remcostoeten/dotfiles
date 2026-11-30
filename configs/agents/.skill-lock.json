@@ -117,10 +117,11 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/anthropics/skills.git",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "skillFolderHash": "0d5b74a14bdf3ebcd64f352d06376a2ef05ed296",
+      "skillFolderHash": "d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6",
       "pluginName": "example-skills",
+      "installMode": "copy",
       "installedAt": "2026-06-26T22:06:55.033Z",
-      "updatedAt": "2026-06-26T22:06:55.033Z"
+      "updatedAt": "2026-11-11T13:05:10.634Z"
     },
     "grill-me": {
       "source": "mattpocock/skills",
@@ -563,6 +564,201 @@
       "skillFolderHash": "b4c5722357b0ddbf5760f5474b7c01052c499e2e",
       "installedAt": "2026-10-29T21:15:42.323Z",
       "updatedAt": "2026-10-29T21:15:42.323Z"
+    },
+    "agent-browser": {
+      "source": "vercel-labs/agent-browser",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/vercel-labs/agent-browser.git",
+      "skillPath": "skills/agent-browser/SKILL.md",
+      "skillFolderHash": "29ba9c12789b1c54ab76ad40e2472e646d141b85",
+      "pluginName": "agent-browser",
+      "installedAt": "2026-11-07T22:10:33.223Z",
+      "updatedAt": "2026-11-07T22:10:33.223Z"
+    },
+    "teardown": {
+      "source": "elvarofficial/teardown",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/elvarofficial/teardown.git",
+      "skillPath": "SKILL.md",
+      "skillFolderHash": "a91262ac1109051e014662d42ecb0b7bc1f113b1",
+      "installedAt": "2026-11-15T02:17:38.079Z",
+      "updatedAt": "2026-11-15T02:17:38.079Z"
+    },
+    "neon": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/neondatabase/agent-skills.git",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
+      "skillPath": "skills/neon/SKILL.md",
+      "skillFolderHash": "c3204247d08c8f0d80f681acb84ae21222bc76a5",
+      "installedAt": "2026-11-22T02:54:10.791Z",
+      "updatedAt": "2026-11-22T02:54:10.791Z"
+    },
+    "neon-ai-gateway": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/neondatabase/agent-skills.git",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
+      "skillPath": "skills/neon-ai-gateway/SKILL.md",
+      "skillFolderHash": "2441f0961546d83b3f3458f877db2147cc7f1c8e",
+      "installedAt": "2026-11-22T02:54:10.792Z",
+      "updatedAt": "2026-11-22T02:54:10.792Z"
+    },
+    "neon-auth": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/neondatabase/agent-skills.git",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
+      "skillPath": "skills/neon-auth/SKILL.md",
+      "skillFolderHash": "1673f10e66fe2fdb3092391f7fb8064132c5ae3b",
+      "installedAt": "2026-11-22T02:54:10.793Z",
+      "updatedAt": "2026-11-22T02:54:10.793Z"
+    },
+    "neon-functions": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/neondatabase/agent-skills.git",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
+      "skillPath": "skills/neon-functions/SKILL.md",
+      "skillFolderHash": "4c901065cab88dcfba37eaa56e3d2bc5e61277f7",
+      "installedAt": "2026-11-22T02:54:10.793Z",
+      "updatedAt": "2026-11-22T02:54:10.793Z"
+    },
+    "neon-object-storage": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/neondatabase/agent-skills.git",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
+      "skillPath": "skills/neon-object-storage/SKILL.md",
+      "skillFolderHash": "f6d621aa797c0ceb2479f8a95cc690d12ae381b2",
+      "installedAt": "2026-11-22T02:54:10.794Z",
+      "updatedAt": "2026-11-22T02:54:10.794Z"
+    },
+    "neon-postgres": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/neondatabase/agent-skills.git",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
+      "skillPath": "skills/neon-postgres/SKILL.md",
+      "skillFolderHash": "1dc66b5d1beecf66408539451db33e3899c600ad",
+      "installedAt": "2026-11-22T02:54:10.794Z",
+      "updatedAt": "2026-11-22T02:54:10.794Z"
+    },
+    "neon-realtime": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/neondatabase/agent-skills.git",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
+      "skillPath": "skills/neon-realtime/SKILL.md",
+      "skillFolderHash": "36e9aecb08c982bdcdeed6643a6b3c2197f7d3e6",
+      "installedAt": "2026-11-22T02:54:10.794Z",
+      "updatedAt": "2026-11-22T02:54:10.794Z"
+    },
+    "hyperframes": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/hyperframes/SKILL.md",
+      "skillFolderHash": "e2e394af7a71b58fff625de8137c75ff45395bb8",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-26T23:57:34.836Z",
+      "updatedAt": "2026-11-26T23:57:34.836Z"
+    },
+    "hyperframes-cli": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/hyperframes-cli/SKILL.md",
+      "skillFolderHash": "6100aad9f1fc9914e9a6099927b08a14ec32706b",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-26T23:57:34.838Z",
+      "updatedAt": "2026-11-26T23:57:34.838Z"
+    },
+    "hyperframes-registry": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/hyperframes-registry/SKILL.md",
+      "skillFolderHash": "36c5ff182a62d97203b7af84ace031a5b9ea02d6",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-26T23:57:34.842Z",
+      "updatedAt": "2026-11-26T23:57:34.842Z"
+    },
+    "media-use": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/media-use/SKILL.md",
+      "skillFolderHash": "7ae801ff44970fb2ca1d5f94f0f380120ffbeffb",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-26T23:57:34.846Z",
+      "updatedAt": "2026-11-26T23:57:34.846Z"
+    },
+    "reverse-any-video": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/reverse-any-video/SKILL.md",
+      "skillFolderHash": "b422f0ff8cc86b5cc77e5aa86a885a84b65f1a36",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-26T23:57:34.849Z",
+      "updatedAt": "2026-11-26T23:57:34.849Z"
+    },
+    "style-sampling": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/style-sampling/SKILL.md",
+      "skillFolderHash": "b39844c8bb0852558573c17a8cf4ccb368b62a20",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-26T23:57:34.853Z",
+      "updatedAt": "2026-11-26T23:57:34.853Z"
+    },
+    "figma": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/figma/SKILL.md",
+      "skillFolderHash": "65c549b13d446caaf1c71e97a2d9e54688d5f494",
+      "installedAt": "2026-11-26T23:57:34.856Z",
+      "updatedAt": "2026-11-26T23:57:34.856Z"
+    },
+    "remotion-to-hyperframes": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/remotion-to-hyperframes/SKILL.md",
+      "skillFolderHash": "46c2da706d8ffcb86f58d801319982988d0d2371",
+      "installedAt": "2026-11-26T23:57:34.860Z",
+      "updatedAt": "2026-11-26T23:57:34.860Z"
+    },
+    "slideshow": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "ceb8640ba147c54ef0c73ebccdde923a6561b493",
+      "skillPath": "skills/slideshow/SKILL.md",
+      "skillFolderHash": "ed9c0b1adc98f77732c649595c18b92456a91e84",
+      "installedAt": "2026-11-26T23:57:34.866Z",
+      "updatedAt": "2026-11-26T23:57:34.866Z"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/vercel-labs/agent-skills.git",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "skillFolderHash": "8ff770c9b25b9fdb5a97503fc98d86b723813031",
+      "installedAt": "2026-11-27T00:10:15.691Z",
+      "updatedAt": "2026-11-27T00:10:15.691Z"
     }
   },
   "dismissed": {

@@ -137,4 +137,40 @@ Row {
             }
         }
     }
+
+    Item {
+        id: powerButton
+
+        readonly property bool lit: PowerState.open || powerArea.containsMouse
+
+        width: powerGlyph.implicitWidth
+        height: parent.height
+
+        Text {
+            id: powerGlyph
+            anchors.centerIn: parent
+            text: Theme.glyphPower
+            color: powerButton.lit ? Theme.accent : Theme.text
+            font.family: Theme.fontGlyph
+            font.pixelSize: 16
+            style: Text.Outline
+            styleColor: Theme.outline
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: 120
+                }
+            }
+        }
+
+        MouseArea {
+            id: powerArea
+            anchors.fill: parent
+            anchors.margins: -6
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: PowerState.toggle()
+        }
+    }
 }

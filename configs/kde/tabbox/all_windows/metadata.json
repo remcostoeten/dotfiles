@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Remco Stoeten"
+            }
+        ],
+        "Description": "Thumbnail grid of every open window, with the desktop each one lives on",
+        "Icon": "preferences-system-windows-switcher-big-icons",
+        "Id": "all_windows",
+        "License": "GPL",
+        "Name": "All Windows",
+        "Version": "1.0.0"
+    }
+}

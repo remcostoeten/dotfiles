@@ -143,6 +143,7 @@ ${BOLD}current-time alarm${RESET} ${DIM}Ring an alarm after a duration or at a c
 $(heading USAGE)
   current-time alarm <duration> [label]
   current-time alarm [at] <HH:MM> [label]
+  current-time alarm --restore
 
 $(heading NOTES)
   Durations use the same units as 'current-time in'. A clock time rings at
@@ -152,6 +153,10 @@ $(heading NOTES)
   after the time is used as the label. While counting down, press q or Ctrl+C
   to cancel, or d to leave it in the tray. The tray menu can cancel, stop or
   snooze it.
+
+  Alarms are saved in ~/.local/state/current-time-alarm and started again by
+  'current-time alarm --restore', which the login autostart entry runs. An
+  alarm that came due while the machine was off rings right away.
 
   When it rings, a popup appears above every window. The first key press
   focuses its snooze field: type a length like 90s, 1,5m or 6.5m and press
@@ -443,6 +448,7 @@ DIGITS=(
 ALARM_LINES=8
 ALARM_SNOOZE=300
 ALARM_DIR="${XDG_RUNTIME_DIR:-/tmp}/current-time-alarm"
+ALARM_SAVED_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/current-time-alarm"
 
 function big_text() {
   local text=$1 row char glyph rows i
@@ -534,14 +540,59 @@ function read_state() {
   [[ -n $STATE_PHASE ]]
 }
 
-function start_daemon() {
+function alarm_daemon_path() {
   local daemon
   daemon="$(dirname "$(realpath "$0")")/../scripts/lib/alarm/daemon.py"
   [[ -f $daemon ]] || fail "alarm daemon not found at $daemon"
   command -v python3 >/dev/null || fail "python3 is required to run the alarm"
+  echo "$daemon"
+}
+
+function forget_alarm() {
+  [[ -n ${ALARM_ID:-} ]] && rm -f "$ALARM_SAVED_DIR/$ALARM_ID".{alarm,alarm.tmp,lock}
+  return 0
+}
+
+function cancel_alarm() {
+  forget_alarm
+  kill -TERM "$ALARM_PID" 2>/dev/null
+  return 0
+}
+
+function restore_alarms() {
+  local daemon file key value id start end snooze label popup restored=0
+  daemon=$(alarm_daemon_path)
   mkdir -p "$ALARM_DIR"
+  for file in "$ALARM_SAVED_DIR"/*.alarm; do
+    [[ -f $file ]] || continue
+    id=$(basename "$file" .alarm)
+    start=0 end=0 snooze=$ALARM_SNOOZE label=Alarm popup=""
+    while IFS='=' read -r key value; do
+      case $key in
+        start) start=$value ;;
+        end) end=$value ;;
+        snooze) snooze=$value ;;
+        label) label=$value ;;
+        popup) popup=$value ;;
+      esac
+    done <"$file"
+    [[ $end =~ ^[0-9]+$ && $start =~ ^[0-9]+$ && $snooze =~ ^[0-9]+$ ]] || continue
+    setsid python3 "$daemon" --end "$end" --start "$start" --label "$label" --popup "${popup:-$label}" \
+      --snooze "$snooze" --state-dir "$ALARM_DIR" --persist-dir "$ALARM_SAVED_DIR" --id "$id" \
+      </dev/null >/dev/null 2>&1 &
+    ((restored++)) || true
+  done
+  [[ -t 1 ]] && echo "Restored $restored saved alarm(s)"
+  return 0
+}
+
+function start_daemon() {
+  local daemon
+  daemon=$(alarm_daemon_path)
+  mkdir -p "$ALARM_DIR" "$ALARM_SAVED_DIR"
+  ALARM_ID="$1-$$"
   setsid python3 "$daemon" --end "$1" --label "$2" --popup "$3" --snooze "$ALARM_SNOOZE" \
-    --state-dir "$ALARM_DIR" </dev/null >/dev/null 2>&1 &
+    --state-dir "$ALARM_DIR" --persist-dir "$ALARM_SAVED_DIR" --id "$ALARM_ID" </dev/null >/dev/null 2>&1 &
   ALARM_PID=$!
   local tries=0
   until [[ -f $ALARM_DIR/$ALARM_PID.state ]]; do
@@ -552,6 +603,10 @@ function start_daemon() {
 }
 
 function cmd_alarm() {
+  if [[ ${1:-} == "--restore" ]]; then
+    restore_alarms
+    return
+  fi
   [[ ${1:-} == "at" ]] && shift
   (($#)) || fail "'alarm' needs a duration or a time" "current-time alarm 25m" "alarm "
 
@@ -575,7 +630,7 @@ function cmd_alarm() {
     return
   fi
 
-  trap 'kill -TERM "$ALARM_PID" 2>/dev/null; alarm_exit "Alarm cancelled"' INT TERM
+  trap 'cancel_alarm; alarm_exit "Alarm cancelled"' INT TERM
   trap 'exit 0' HUP
   printf '\e[?25l'
   ALARM_DRAWN=0
@@ -607,7 +662,7 @@ function cmd_alarm() {
         fi
         if wait_key 0.25; then
           case $WAIT_KEY in
-            [qQ]) kill -TERM "$ALARM_PID" 2>/dev/null; alarm_exit "Alarm cancelled" ;;
+            [qQ]) cancel_alarm; alarm_exit "Alarm cancelled" ;;
             [dD]) alarm_exit "Alarm keeps running in the tray (pid $ALARM_PID)" ;;
           esac
         fi

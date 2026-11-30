@@ -22,10 +22,12 @@ awww
 base
 base-devel
 bat
+bc
 blender
 blinken
 bluedevil
 blueman
+bluez-obex
 bluez-utils
 bomber
 bovo
@@ -44,6 +46,7 @@ chaotic-keyring
 chaotic-mirrorlist
 claude-desktop
 cliphist
+cloc
 cloud-image-utils
 cloudflared
 composer
@@ -70,6 +73,7 @@ elixir
 eog
 erlang
 evince
+ex-vi-compat
 extra-cmake-modules
 eza
 falkon
@@ -174,6 +178,7 @@ kdialog
 kdiamond
 kdotool
 keditbookmarks
+keepassxc
 keyd
 keysmith
 kfind
@@ -270,6 +275,7 @@ kwin
 kwordquiz
 kwrited
 layer-shell-qt
+lazydocker
 lazygit
 lib32-gamemode
 lib32-libpulse
@@ -328,6 +334,7 @@ obsidian
 ocean-sound-theme
 okular
 onboard
+openbox
 openbsd-netcat
 opencode
 openrazer-daemon
@@ -369,7 +376,6 @@ picom
 pim-data-exporter
 pim-sieve-editor
 pipewire-alsa
-pipewire-jack
 pipewire-pulse
 pkgconf
 plasma-activities
@@ -393,6 +399,7 @@ plasma-workspace
 plasma-workspace-wallpapers
 plasma5support
 plasma6-applets-plasmusic-toolbar
+plasma6-wallpapers-smart-video-wallpaper-reborn
 plasmatube
 playerctl
 plymouth-kcm
@@ -458,6 +465,7 @@ sxhkd
 systemsettings
 telly-skout
 tesseract-data-eng
+tesseract-data-nld
 thinkfan-ui
 tmux
 tokodon
@@ -525,6 +533,7 @@ unityhub
 unzip
 usbmuxd
 uwsm
+uxplay
 v4l2loopback-dkms
 v4l2loopback-utils
 vde2
@@ -532,6 +541,7 @@ vhs
 vim
 virt-manager
 virt-viewer
+visual-studio-code-bin
 vlc
 vscodium
 vulkan-tools

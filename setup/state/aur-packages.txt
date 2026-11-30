@@ -1,5 +1,8 @@
+1password
+1password-cli
 aether
 altus-bin
+antigravity
 better-whatapp-desktop
 chatgpt
 colord-kde
@@ -15,7 +18,8 @@ gruvbox-plus-icon-theme
 hyprswitch
 ideviceinstaller
 kgamma
-kiekje-bin
+kiekje
+kuizer
 kwin-effects-better-blur-dx-x11-git
 kwin-x11
 lib32-openal
@@ -32,6 +36,8 @@ skriuw-bin
 snapd
 spicetify-bin
 spicetify-bin-debug
+steamguard-cli-bin
+syk-bin
 synergy
 t3code-nightly-bin
 teams-for-linux-bin

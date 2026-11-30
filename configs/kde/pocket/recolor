@@ -6,16 +6,31 @@ dotfiles=~/.config/dotfiles/configs
 cache=~/.cache/pocket
 sddm_dynamic=/usr/share/sddm/themes/pocket/dynamic
 cursor_settings=~/.config/Cursor/User/settings.json
+video_plugin=luisbocanegra.smart.video.wallpaper.reborn
 
 usage() {
-    echo "usage: recolor [--if-changed] [image]" >&2
-    echo "  Colors the desktop from an image, the current Plasma wallpaper by default." >&2
+    echo "usage: recolor [--if-changed] [image|video]" >&2
+    echo "  Colors the desktop from an image or video, the current Plasma wallpaper by default." >&2
 }
 
 current_wallpaper() {
-    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
-        'const d = desktopForScreen(0); d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"]; print(d.readConfig("Image"));' |
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        const d = desktopForScreen(0);
+        if (d.wallpaperPlugin === '$video_plugin') {
+            d.currentConfigGroup = ['Wallpaper', '$video_plugin', 'General'];
+            const video = JSON.parse(d.readConfig('VideoUrls') || '[]').find((item) => item.enabled !== false);
+            print(video ? video.filename : '');
+        } else {
+            d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
+            print(d.readConfig('Image'));
+        }" |
         sed 's|^file://||'
+}
+
+video_frame() {
+    local frame="$cache/video-frame.png"
+    ffmpeg -loglevel error -y -ss 1 -i "$1" -frames:v 1 "$frame"
+    echo "$frame"
 }
 
 apply_kde_scheme() {
@@ -99,12 +114,15 @@ if $only_if_changed && [[ "$(cat "$cache/image" 2>/dev/null)" == "$image" ]]; th
     exit 0
 fi
 
-matugen image "$image" --mode dark --prefer saturation --config "$here/matugen/config.toml" --quiet
+still="$image"
+[[ "$(file --brief --mime-type "$image")" == video/* ]] && still="$(video_frame "$image")"
+
+matugen image "$still" --mode dark --prefer saturation --config "$here/matugen/config.toml" --quiet
 apply_kde_scheme
-apply_lockscreen "$image"
+apply_lockscreen "$still"
 apply_shell
 apply_cursor
 apply_spotify
-apply_sddm "$image"
+apply_sddm "$still"
 echo "$image" > "$cache/image"
 echo "recolored from $image"

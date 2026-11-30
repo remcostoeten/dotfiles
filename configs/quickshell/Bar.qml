@@ -6,10 +6,13 @@ import Quickshell.Wayland
 PanelWindow {
     id: window
 
+    readonly property bool overlayOpen: NotchState.open || PowerState.open
+
     anchors {
         top: true
         left: true
         right: true
+        bottom: window.overlayOpen
     }
     implicitHeight: Theme.windowHeight
     exclusionMode: ExclusionMode.Normal
@@ -17,13 +20,19 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.namespace: "quickshell-bar"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: NotchState.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !window.overlayOpen ? WlrKeyboardFocus.None : (NotchState.open ? NotchState.keyboardOpened : PowerState.keyboardOpened) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     mask: Region {
         Region {
             item: band
         }
         Region {
             item: notch
+        }
+        Region {
+            item: powerMenuMask
+        }
+        Region {
+            item: backdrop
         }
     }
 
@@ -61,6 +70,49 @@ PanelWindow {
                 height: 2 * Theme.flare
             }
         }
+        Region {
+            x: powerMenu.x
+            y: powerMenu.y
+            width: powerMenu.visible ? powerMenu.width : 0
+            height: powerMenu.visible ? powerMenu.height : 0
+            topLeftRadius: powerMenu.radius
+            topRightRadius: powerMenu.radius
+            bottomLeftRadius: powerMenu.radius
+            bottomRightRadius: powerMenu.radius
+        }
+    }
+
+    Connections {
+        target: PowerState
+
+        function onOpenChanged() {
+            if (PowerState.open)
+                powerMenu.forceActiveFocus();
+        }
+    }
+
+    Connections {
+        target: NotchState
+
+        function onOpenChanged() {
+            if (NotchState.open)
+                content.forceActiveFocus();
+        }
+    }
+
+    Item {
+        id: backdrop
+        width: window.overlayOpen ? parent.width : 0
+        height: window.overlayOpen ? parent.height : 0
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+            onPressed: {
+                NotchState.open = false;
+                PowerState.open = false;
+            }
+        }
     }
 
     Item {
@@ -74,7 +126,7 @@ PanelWindow {
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {
-                fillColor: Theme.bar
+                fillColor: Qt.rgba(Theme.bar.r, Theme.bar.g, Theme.bar.b, Theme.barOpacity)
                 fillRule: ShapePath.OddEvenFill
                 strokeWidth: -1
 
@@ -138,5 +190,20 @@ PanelWindow {
             width: notch.bodyWidth
             height: notch.bodyHeight
         }
+    }
+
+    Item {
+        id: powerMenuMask
+        x: powerMenu.x
+        y: powerMenu.y
+        width: PowerState.open ? powerMenu.width : 0
+        height: PowerState.open ? powerMenu.height : 0
+    }
+
+    PowerMenu {
+        id: powerMenu
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.sideMargin
+        y: PowerState.open ? Theme.band + 8 : Theme.band
     }
 }

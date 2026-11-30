@@ -1,3 +1,6 @@
+[Libinput][4012][6878][keyd virtual pointer]
+PointerAcceleration=-1.000
+
 [Libinput][5426][113][Razer Razer DeathAdder Essential White Edition]
 PointerAcceleration=-0.600
 PointerAccelerationProfile=1

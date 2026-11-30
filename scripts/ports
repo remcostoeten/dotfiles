@@ -37,6 +37,7 @@ const APP_CONFIG = {
     CONFIG_DIR: path.join(os.homedir(), ".killdevports"),
     HISTORY_FILE: path.join(os.homedir(), ".killdevports", "history.json"),
     PROFILES_DIR: path.join(os.homedir(), ".killdevports", "profiles"),
+    PROJECT_ROOTS: [path.join(os.homedir(), "dev", "work")],
   },
   defaults: {
     ports: {
@@ -280,6 +281,7 @@ let globalOptions = {
   json: false,
   killAll: false,
   showAll: false,
+  scanProjectRoots: false,
 };
 
 const spinnerFrames = ["/", "-", "\\", "|"];
@@ -760,7 +762,7 @@ function showHelp() {
   console.log();
   console.log("    examples:");
   console.log(
-    "      ports                   scan all default development ports",
+    "      ports                   scan default ports and ~/dev/work projects",
   );
   console.log("      ports 3000              kill processes on port 3000");
   console.log("      ports 3000 8080         kill processes on multiple ports");
@@ -929,7 +931,10 @@ function parseArguments(args) {
     return !arg.startsWith("--") && !arg.startsWith("-");
   });
 
-  if (portArgs.length === 0) return getDefaultPorts();
+  if (portArgs.length === 0) {
+    globalOptions.scanProjectRoots = true;
+    return getDefaultPorts();
+  }
 
   const ports = new Set();
   let hasDirectPortArgs = false;
@@ -1350,6 +1355,142 @@ async function scanPortsFast(ports) {
   return processes;
 }
 
+function findProjectName(pid) {
+  let cwd;
+  try {
+    cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+  } catch {
+    return null;
+  }
+
+  return findProjectByPath(cwd);
+}
+
+async function scanProjectRoots() {
+  const processes = [];
+
+  try {
+    const { stdout } = await execAsync("ss -tlnpH", { timeout: 3000 });
+
+    for (const line of stdout.trim().split("\n")) {
+      // Local port, then the name and pid of the first owning process
+      const match = line.match(/:(\d+)\s.*users:\(\("([^"]+)",pid=(\d+)/);
+      if (!match) continue;
+
+      const pid = parseInt(match[3], 10);
+      const project = findProjectName(pid);
+      if (project) {
+        processes.push({
+          pid,
+          name: match[2],
+          port: parseInt(match[1], 10),
+          project,
+        });
+      }
+    }
+  } catch (error) {
+    verboseLog(`Project root scan failed: ${error.message}`);
+  }
+
+  return processes;
+}
+
+function findProjectByPath(target) {
+  for (const root of APP_CONFIG.paths.PROJECT_ROOTS) {
+    if (target.startsWith(root + path.sep)) {
+      return path.relative(root, target).split(path.sep)[0];
+    }
+  }
+
+  return null;
+}
+
+function parsePublishedPorts(portsColumn) {
+  const ports = new Set();
+  // Host side of a published port or range, such as 0.0.0.0:8001-> or [::]:7000-7002->
+  const published = /(?:[\d.]+|\[[^\]]*\]):(\d+)(?:-(\d+))?->/g;
+
+  for (const match of portsColumn.matchAll(published)) {
+    const start = parseInt(match[1], 10);
+    const end = match[2] ? parseInt(match[2], 10) : start;
+    for (let port = start; port <= end; port++) {
+      ports.add(port);
+    }
+  }
+
+  return Array.from(ports);
+}
+
+async function scanProjectContainers() {
+  const processes = [];
+  const format = [
+    "{{.Names}}",
+    "{{.Ports}}",
+    '{{.Label "com.docker.compose.project.working_dir"}}',
+    '{{.Label "com.docker.compose.service"}}',
+  ].join("\t");
+
+  try {
+    const { stdout } = await execAsync(`docker ps --format '${format}'`, {
+      timeout: 3000,
+    });
+
+    for (const line of stdout.split("\n")) {
+      const [container, portsColumn, workingDir, service] = line.split("\t");
+      if (!workingDir) continue;
+
+      const project = findProjectByPath(workingDir + path.sep);
+      if (!project) continue;
+
+      for (const port of parsePublishedPorts(portsColumn)) {
+        processes.push({
+          pid: null,
+          name: service || container,
+          port,
+          project,
+          container,
+        });
+      }
+    }
+  } catch (error) {
+    verboseLog(`Container scan failed: ${error.message}`);
+  }
+
+  return processes;
+}
+
+function describeTarget(proc) {
+  return proc.container ? `container ${proc.container}` : `PID: ${proc.pid}`;
+}
+
+async function terminateProcess(proc, useSudo) {
+  if (!proc.container) {
+    return killProcess(proc.pid, useSudo);
+  }
+
+  try {
+    await execAsync(`${useSudo ? "sudo " : ""}docker stop ${proc.container}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function mergeProcesses(portProcesses, projectProcesses) {
+  const merged = new Map();
+
+  for (const proc of portProcesses.concat(projectProcesses)) {
+    const key = `${proc.container || proc.pid}:${proc.port}`;
+    merged.set(key, Object.assign({}, merged.get(key), proc));
+  }
+
+  return Array.from(merged.values());
+}
+
+function formatProcessName(proc) {
+  return proc.project ? `${proc.name} [${proc.project}]` : proc.name;
+}
+
 async function scanPortsFallback(ports) {
   const allProcesses = [];
 
@@ -1388,7 +1529,7 @@ async function selectProcesses(allProcesses) {
 
   const choices = allProcesses.map(function (proc) {
     return {
-      name: `Port ${proc.port} (${proc.name}) - PID: ${proc.pid}`,
+      name: `Port ${proc.port} (${formatProcessName(proc)}) - ${describeTarget(proc)}`,
       value: proc,
     };
   });
@@ -1405,7 +1546,7 @@ async function handleDryRun(selectedProcesses) {
 
   for (const proc of selectedProcesses) {
     console.log(
-      `  ${chalk.red("would kill")} ${chalk.yellow(proc.port)} ${chalk.green(proc.pid)} ${proc.name}`,
+      `  ${chalk.red("would kill")} ${chalk.yellow(proc.port)} ${chalk.green(proc.pid || "docker")} ${formatProcessName(proc)}`,
     );
   }
 
@@ -1424,20 +1565,20 @@ async function killSelectedProcesses(selectedProcesses) {
   for (let i = 0; i < selectedProcesses.length; i++) {
     const proc = selectedProcesses[i];
     const spinner = new Spinner(
-      `Terminating process on port ${proc.port} (PID: ${proc.pid}) [${i + 1}/${selectedProcesses.length}]`,
+      `Terminating process on port ${proc.port} (${describeTarget(proc)}) [${i + 1}/${selectedProcesses.length}]`,
     );
     spinner.start();
 
-    const success = await killProcess(proc.pid, false);
+    const success = await terminateProcess(proc, false);
 
     if (success) {
       spinner.succeed(
-        `Terminated process (PID: ${proc.pid}) on port ${proc.port}`,
+        `Terminated process (${describeTarget(proc)}) on port ${proc.port}`,
       );
       successCount++;
     } else {
       spinner.fail(
-        `Failed to terminate process (PID: ${proc.pid}) on port ${proc.port}`,
+        `Failed to terminate process (${describeTarget(proc)}) on port ${proc.port}`,
       );
       failedProcesses.push(proc);
     }
@@ -1512,6 +1653,7 @@ function filterDevelopmentPorts(processes) {
     /pycharm/i,
     /atom/i,
     /sublime/i,
+    /claude/i,
     // Communication
     /slack/i,
     /discord/i,
@@ -1567,6 +1709,14 @@ async function main() {
 
   let allProcesses = await scanPortsFast(ports);
 
+  if (globalOptions.scanProjectRoots) {
+    const [listeners, containers] = await Promise.all([
+      scanProjectRoots(),
+      scanProjectContainers(),
+    ]);
+    allProcesses = mergeProcesses(allProcesses, listeners.concat(containers));
+  }
+
   verboseLog(`Found ${allProcesses.length} active processes`);
 
   // Filter out non-development processes unless --show-all is used
@@ -1607,7 +1757,7 @@ async function main() {
 
   for (const proc of allProcesses) {
     console.log(
-      `  ${chalk.yellow(proc.port)} ${chalk.green(proc.pid)} ${proc.name}`,
+      `  ${chalk.yellow(proc.port)} ${chalk.green(proc.pid || "docker")} ${formatProcessName(proc)}`,
     );
   }
 
@@ -1659,20 +1809,20 @@ async function main() {
 
         for (const proc of failedProcesses) {
           const spinner = new Spinner(
-            `Terminating process on port ${proc.port} with sudo (PID: ${proc.pid})`,
+            `Terminating process on port ${proc.port} with sudo (${describeTarget(proc)})`,
           );
           spinner.start();
 
-          const success = await killProcess(proc.pid, true);
+          const success = await terminateProcess(proc, true);
 
           if (success) {
             spinner.succeed(
-              `Terminated process (PID: ${proc.pid}) on port ${proc.port}`,
+              `Terminated process (${describeTarget(proc)}) on port ${proc.port}`,
             );
             sudoSuccessCount++;
           } else {
             spinner.fail(
-              `Failed to terminate process (PID: ${proc.pid}) on port ${proc.port}`,
+              `Failed to terminate process (${describeTarget(proc)}) on port ${proc.port}`,
             );
           }
         }

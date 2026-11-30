@@ -21,121 +21,121 @@ IntensityAmount=0
 IntensityEffect=0
 
 [Colors:Button]
-BackgroundAlternate=56,52,43
-BackgroundNormal=45,42,33
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=225,196,109
-ForegroundInactive=206,198,180
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=233,226,212
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=51,53,58
+BackgroundNormal=40,42,47
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=172,199,255
+ForegroundInactive=196,198,208
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=226,226,233
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [Colors:Complementary]
-BackgroundAlternate=30,27,19
-BackgroundNormal=17,14,7
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=225,196,109
-ForegroundInactive=206,198,180
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=233,226,212
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=26,27,32
+BackgroundNormal=12,14,19
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=172,199,255
+ForegroundInactive=196,198,208
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=226,226,233
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [Colors:Header]
-BackgroundAlternate=35,31,23
-BackgroundNormal=30,27,19
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=225,196,109
-ForegroundInactive=206,198,180
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=233,226,212
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=30,32,37
+BackgroundNormal=26,27,32
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=172,199,255
+ForegroundInactive=196,198,208
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=226,226,233
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [Colors:Header][Inactive]
-BackgroundAlternate=30,27,19
-BackgroundNormal=35,31,23
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=225,196,109
-ForegroundInactive=206,198,180
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=233,226,212
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=26,27,32
+BackgroundNormal=30,32,37
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=172,199,255
+ForegroundInactive=196,198,208
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=226,226,233
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [Colors:Selection]
-BackgroundAlternate=86,69,0
-BackgroundNormal=225,196,109
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=60,47,0
-ForegroundInactive=60,47,0
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=60,47,0
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=42,70,119
+BackgroundNormal=172,199,255
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=14,47,96
+ForegroundInactive=14,47,96
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=14,47,96
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [Colors:Tooltip]
-BackgroundAlternate=45,42,33
-BackgroundNormal=56,52,43
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=225,196,109
-ForegroundInactive=206,198,180
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=233,226,212
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=40,42,47
+BackgroundNormal=51,53,58
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=172,199,255
+ForegroundInactive=196,198,208
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=226,226,233
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [Colors:View]
-BackgroundAlternate=30,27,19
-BackgroundNormal=22,19,11
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=225,196,109
-ForegroundInactive=206,198,180
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=233,226,212
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=26,27,32
+BackgroundNormal=17,19,24
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=172,199,255
+ForegroundInactive=196,198,208
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=226,226,233
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [Colors:Window]
-BackgroundAlternate=30,27,19
-BackgroundNormal=35,31,23
-DecorationFocus=225,196,109
-DecorationHover=225,196,109
-ForegroundActive=225,196,109
-ForegroundInactive=206,198,180
-ForegroundLink=225,196,109
-ForegroundNegative=255,181,159
-ForegroundNeutral=232,194,108
-ForegroundNormal=233,226,212
-ForegroundPositive=174,209,141
-ForegroundVisited=172,207,175
+BackgroundAlternate=26,27,32
+BackgroundNormal=30,32,37
+DecorationFocus=172,199,255
+DecorationHover=172,199,255
+ForegroundActive=172,199,255
+ForegroundInactive=196,198,208
+ForegroundLink=172,199,255
+ForegroundNegative=255,177,193
+ForegroundNeutral=252,185,117
+ForegroundNormal=226,226,233
+ForegroundPositive=143,213,176
+ForegroundVisited=221,188,223
 
 [General]
 BrowserApplication=brave-browser.desktop
-ColorScheme=PocketB
-ColorSchemeHash=5ad38e84cfd0de144aab68373c333b8578b6c6ed
+ColorScheme=PocketA
+ColorSchemeHash=e21ea72f5f451b17dd66280cb3045c0db85b8bb3
 DeviceLedsAccentColored=false
 TerminalApplication=kitty
 XftAntialias=true
@@ -168,31 +168,28 @@ Show Inline Previews=true
 Show Preview=false
 Show Speedbar=true
 Show hidden files=true
-Sort by=Date
+Sort by=Name
 Sort directories first=true
 Sort hidden files last=true
-Sort reversed=false
+Sort reversed=true
 Speedbar Width=140
 View Style=DetailTree
 
 [KScreen]
 ScreenScaleFactors=DP-1=1;
 
-[QtQuickRendererSettings]
-SceneGraphBackend=software
-
 [Shortcuts]
 Back=Back; Alt+Left
 Forward=Forward; Alt+Right
 
 [WM]
-activeBackground=30,27,19
-activeBlend=233,226,212
+activeBackground=26,27,32
+activeBlend=226,226,233
 activeFont=Geist Medium,16,-1,5,500,0,0,0,0,0,0,0,0,0,0,1,Regular,0,0
-activeForeground=233,226,212
-inactiveBackground=22,19,11
-inactiveBlend=206,198,180
-inactiveForeground=206,198,180
+activeForeground=226,226,233
+inactiveBackground=17,19,24
+inactiveBlend=196,198,208
+inactiveForeground=196,198,208
 
 [Wallet]
 Enabled=false

@@ -28,16 +28,18 @@ log "Disabling Alt+Tab window-highlight animation (the main lag source)..."
 kwriteconfig6 --file kwinrc --group TabBox --key HighlightWindows false
 kwriteconfig6 --file kwinrc --group TabBoxAlternative --key HighlightWindows false
 
-install_recent_desktops_layout() {
-    local src dest
-    src="$(cd "$(dirname "${BASH_SOURCE[0]}")/../configs/kde/tabbox/recent_desktops" && pwd)"
-    dest="$HOME/.local/share/kwin/tabbox/recent_desktops"
-    mkdir -p "$(dirname "$dest")"
-    ln -sfn "$src" "$dest"
+install_switcher_layouts() {
+    local root layout
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../configs/kde/tabbox" && pwd)"
+    mkdir -p "$HOME/.local/share/kwin/tabbox"
+    for layout in all_windows current_desktop recent_desktops; do
+        ln -sfn "$root/$layout" "$HOME/.local/share/kwin/tabbox/$layout"
+    done
 }
 
 log "Alt+Tab lists every desktop, Meta+Tab lists the current and last visited desktop..."
-install_recent_desktops_layout
+install_switcher_layouts
+kwriteconfig6 --file kwinrc --group TabBox --key LayoutName all_windows
 kwriteconfig6 --file kwinrc --group TabBoxAlternative --key LayoutName recent_desktops
 kwriteconfig6 --file kwinrc --group TabBox --key DesktopMode 0
 kwriteconfig6 --file kwinrc --group TabBoxAlternative --key DesktopMode 0
@@ -149,6 +151,7 @@ fi
 log "Applied:"
 printf '\n'
 printf '  kwinrc    [TabBox]  HighlightWindows      = false\n'
+printf '  kwinrc    [TabBox]  LayoutName            = all_windows (every window, with its desktop)\n'
 printf '  kwinrc    [TabBoxAlternative] LayoutName  = recent_desktops (current + last visited desktop)\n'
 printf '  kwinrc    [TabBox]  DesktopMode           = 0 (all desktops)\n'
 printf '  kwinrc    [TabBoxAlternative] DesktopMode = 0 (the layout filters desktops)\n'

@@ -75,11 +75,11 @@ alias q='qs -c ii'
 alias pamcan='pacman'
 
 function claude-rjl --wraps claude
-    env CLAUDE_CONFIG_DIR="$HOME/.claude" claude --dangerously-skip-permissions $argv
+    env CLAUDE_CONFIG_DIR="$HOME/.claude-rjl" claude --dangerously-skip-permissions $argv
 end
 
 function claude --wraps claude
-    env CLAUDE_CONFIG_DIR="$HOME/.claude-personal" claude $argv
+    env CLAUDE_CONFIG_DIR="$HOME/.claude" claude $argv
 end
 
 # DOCSTRING: Explain `timer` usage and show the clock when `timer` is run without a command
@@ -113,7 +113,8 @@ end
 
 # `time` is a fish keyword, so a bare `time` fails to parse before the abbreviation can run
 function __time_guard_execute
-    switch (string trim -- (commandline))
+    set -l cmd (commandline | string collect --allow-empty | string trim | string collect --allow-empty)
+    switch "$cmd"
         case time
             commandline -r current-time
         case timer

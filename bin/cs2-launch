@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WIDTH=1920
+HEIGHT=1440
+WINDOW_WIDTH=2560
+WINDOW_HEIGHT=1440
+ASPECT_MODE=0
+DISABLE_HDR=1
+VRR_POLICY=automatic
+
+STEAM_ROOT="${STEAM_ROOT:-$HOME/.local/share/Steam}"
+SELF="$(realpath "$0")"
+BACKUP_SUFFIX=".pre-cs2-launch"
+
+declare -A VIDEO=(
+  [setting.defaultres]="$WIDTH"
+  [setting.defaultresheight]="$HEIGHT"
+  [setting.aspectratiomode]="$ASPECT_MODE"
+  [setting.fullscreen]=1
+  [setting.mat_vsync]=0
+  [setting.msaa_samples]=0
+  [setting.r_csgo_cmaa_enable]=1
+  [setting.videocfg_fsr_detail]=0
+  [setting.videocfg_ao_detail]=0
+  [setting.shaderquality]=0
+  [setting.videocfg_particle_detail]=0
+  [setting.videocfg_shadow_quality]=0
+  [setting.videocfg_dynamic_shadows]=1
+)
+
+usage() {
+  echo "usage: cs2-launch install | cs2-launch apply | cs2-launch %command%" >&2
+  exit 2
+}
+
+backup_once() {
+  [[ -e "$1$BACKUP_SUFFIX" ]] || cp -p "$1" "$1$BACKUP_SUFFIX"
+}
+
+set_key() {
+  local file="$1" key="$2" value="$3"
+  if grep -q "\"$key\"" "$file"; then
+    sed -i -E "s|^([[:space:]]*\"${key//./\\.}\"[[:space:]]+)\"[^\"]*\"|\1\"$value\"|" "$file"
+  else
+    sed -i "s|^}|\t\"$key\"\t\t\"$value\"\n}|" "$file"
+  fi
+}
+
+apply_video() {
+  local file key
+  if pgrep -x cs2 >/dev/null; then
+    echo "cs2 is running, video settings would be overwritten on exit" >&2
+    return 1
+  fi
+  for file in "$STEAM_ROOT"/userdata/*/730/local/cfg/cs2_video.txt; do
+    [[ -f "$file" ]] || continue
+    backup_once "$file"
+    for key in "${!VIDEO[@]}"; do
+      set_key "$file" "$key" "${VIDEO[$key]}"
+    done
+    echo "video settings written to $file"
+  done
+}
+
+display_state() {
+  kscreen-doctor -o | sed 's/\x1b\[[0-9;]*m//g'
+}
+
+primary_output() {
+  display_state | awk '$1 == "Output:" { name = $3 } $1 == "priority" && $2 == 1 { print name; exit }'
+}
+
+output_field() {
+  display_state | awk -v output="$1" -v field="$2:" '
+    $1 == "Output:" { current = $3 }
+    current == output && $1 == field { print tolower($2); exit }
+  '
+}
+
+restore_display() {
+  [[ "$hdr_before" == enabled ]] && kscreen-doctor "output.$output.hdr.enable" >/dev/null
+  [[ -n "$vrr_before" ]] && kscreen-doctor "output.$output.vrrpolicy.$vrr_before" >/dev/null
+  return 0
+}
+
+launch() {
+  apply_video
+
+  output="$(primary_output)"
+  hdr_before="$(output_field "$output" HDR)"
+  vrr_before="$(output_field "$output" Vrr)"
+  trap restore_display EXIT
+
+  kscreen-doctor "output.$output.vrrpolicy.$VRR_POLICY" >/dev/null
+  if [[ "$DISABLE_HDR" == 1 && "$hdr_before" == enabled ]]; then
+    kscreen-doctor "output.$output.hdr.disable" >/dev/null
+  fi
+
+  gamemoderun gamescope -W "$WINDOW_WIDTH" -H "$WINDOW_HEIGHT" -w "$WIDTH" -h "$HEIGHT" \
+    -r 144 -S stretch -b -f --force-grab-cursor -- "$@" -fullscreen -w "$WIDTH" -h "$HEIGHT"
+}
+
+install() {
+  local files=("$STEAM_ROOT"/userdata/*/config/localconfig.vdf)
+  if pgrep -x steam >/dev/null; then
+    echo "Steam is running and rewrites localconfig.vdf on exit. Close Steam, then run: cs2-launch install" >&2
+    exit 1
+  fi
+  python3 -I - "$SELF %command%" "$BACKUP_SUFFIX" "${files[@]}" <<'PY'
+import re
+import shutil
+import sys
+
+value, suffix, paths = sys.argv[1], sys.argv[2], sys.argv[3:]
+block = re.compile(r'\n(\t+)"730"\n\1\{\n(.*?)\n\1\}', re.S)
+
+
+def find_app(text):
+    return next((m for m in block.finditer(text) if '"LastPlayed"' in m.group(2)), None)
+
+
+def with_launch_options(match):
+    line = f'{match.group(1)}\t"LaunchOptions"\t\t"{value}"'
+    body = match.group(2)
+    if '"LaunchOptions"' in body:
+        return re.sub(r'^\t+"LaunchOptions"\t+".*"$', lambda _: line, body, count=1, flags=re.M)
+    return f"{line}\n{body}"
+
+
+for path in paths:
+    with open(path, encoding="utf-8", errors="surrogateescape") as handle:
+        text = handle.read()
+    match = find_app(text)
+    if match is None:
+        print(f"no CS2 entry in {path}, skipped")
+        continue
+    shutil.copy2(path, path + suffix)
+    with open(path, "w", encoding="utf-8", errors="surrogateescape") as handle:
+        handle.write(text[: match.start(2)] + with_launch_options(match) + text[match.end(2) :])
+    print(f"launch options set in {path}")
+PY
+}
+
+case "${1:-}" in
+  "") usage ;;
+  install) install ;;
+  apply) apply_video ;;
+  *) launch "$@" ;;
+esac

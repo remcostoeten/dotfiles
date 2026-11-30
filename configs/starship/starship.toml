@@ -14,13 +14,13 @@ format = """
 $character"""
 
 [palettes.pocket]
-ink     = "#3c2f00"
-surface = "#2d2a21"
-accent  = "#e1c46d"
-text    = "#e9e2d4"
-muted   = "#979080"
-gold    = "#accfaf"
-red     = "#ffb59f"
+ink     = "#0e2f60"
+surface = "#282a2f"
+accent  = "#acc7ff"
+text    = "#e2e2e9"
+muted   = "#8e9099"
+gold    = "#ddbcdf"
+red     = "#ffb1c1"
 
 [directory]
 home_symbol = "~"

@@ -69,6 +69,9 @@
   "vim_mode": true,
   "agent_servers": {
     "antigravity-acp": {
+      "default_config_options": {
+        "mode": "yolo"
+      },
       "type": "registry"
     },
     "opencode": {
@@ -85,14 +88,14 @@
     }
   },
   "icon_theme": {
-    "mode": "dark",
+    "mode": "light",
     "light": "Warm Charmed Icons",
     "dark": "Warm Charmed Icons"
   },
   "theme": {
     "mode": "dark",
     "light": "One Light",
-    "dark": "Pocket"
+    "dark": "Rosé Pine Moon"
   },
   "window.commandCenter": true,
   "workbench.settings.openDefaultKeybindings": true,

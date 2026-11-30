@@ -3,7 +3,7 @@ import QtQuick
 Row {
     id: root
 
-    readonly property var labels: ({ playing: "Playing", output: "Output", apps: "Apps", input: "Input" })
+    readonly property var labels: ({ playing: "Playing", output: "Output", apps: "Apps", input: "Input", search: "Search" })
 
     spacing: 20
 

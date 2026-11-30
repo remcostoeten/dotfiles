@@ -21,6 +21,7 @@ import atexit
 import base64
 import contextlib
 import errno
+import fcntl
 import hashlib
 import importlib.util
 import io
@@ -54,6 +55,10 @@ PYCACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "phonedrop"
 TOKEN_FILE = CONFIG_DIR / "token"
 STATE_FILE = CONFIG_DIR / "state.json"
+OPEN_LOCK_FILE = CONFIG_DIR / "open.lock"
+APP_WINDOW_TITLES = {"": "phonedrop", "cam": "phonedrop camera"}
+APP_WINDOW_CLASSES = ("brave", "chrome", "chromium")
+WINDOW_WAIT_SECONDS = 5
 BARK_FILE = CONFIG_DIR / "bark_key"
 BARK_SERVER = "https://api.day.app"
 BARK_TIMEOUT_SECONDS = 10
@@ -1695,6 +1700,31 @@ def open_url(url: str) -> None:
     launch(["xdg-open", url])
 
 
+def find_app_window(path: str) -> str | None:
+    found = run_tool(["kdotool", "search", "--name", f"^{APP_WINDOW_TITLES[path]}$"]) or b""
+    for window in found.decode().split():
+        window_class = (run_tool(["kdotool", "getwindowclassname", window]) or b"").decode().strip().lower()
+        if window_class.startswith(APP_WINDOW_CLASSES):
+            return window
+    return None
+
+
+def open_app_window(local_url: str, path: str = "") -> None:
+    if not shutil.which("kdotool"):
+        return open_url(local_url + path)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    with OPEN_LOCK_FILE.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        window = find_app_window(path)
+        if window:
+            run_tool(["kdotool", "windowactivate", window])
+            return
+        open_url(local_url + path)
+        deadline = time.monotonic() + WINDOW_WAIT_SECONDS
+        while time.monotonic() < deadline and not find_app_window(path):
+            time.sleep(0.1)
+
+
 def stop_self() -> None:
     if UNDER_SYSTEMD:
         subprocess.Popen(["systemctl", "--user", "stop", "phonedrop.service"])
@@ -1768,11 +1798,14 @@ def start_tray(app: App, root: Path, local_url: str) -> None:
     def ring() -> None:
         notify("phonedrop", ring_phone() or "Ringing the phone")
 
+    def show(path: str = "") -> None:
+        open_app_window(local_url, path)
+
     def menu() -> list:
         text, live = app.camera.summary()
         items = [
-            MenuItem("Open phonedrop", lambda: open_url(local_url)),
-            MenuItem("Camera viewer" + (" · live" if live else ""), lambda: open_url(local_url + "cam")),
+            MenuItem("Open phonedrop", show),
+            MenuItem("Camera viewer" + (" · live" if live else ""), lambda: show("cam")),
             MenuItem("Open folder", lambda: launch(["xdg-open", str(root)])),
         ]
         if shutil.which("kdialog"):
@@ -1792,7 +1825,7 @@ def start_tray(app: App, root: Path, local_url: str) -> None:
                 MenuItem(separator=True),
                 MenuItem("Stop phonedrop", stop_self)]
 
-    tray = Tray(str(APP_DIR / "tray.png"), "phonedrop", describe, menu, lambda: open_url(local_url))
+    tray = Tray(str(APP_DIR / "tray.png"), "phonedrop", describe, menu, show)
     app.camera.on_change = tray.refresh
     app.presence.on_change = tray.refresh
     tray.start(lambda error: log(paint("!", "31"), f"tray unavailable: {error}"))
@@ -1907,7 +1940,7 @@ def open_window(path: str = "") -> None:
     state = running_state()
     if not state:
         sys.exit("phonedrop is not running — start it with: phonedrop install")
-    open_url(state["local_url"] + path)
+    open_app_window(state["local_url"], path)
 
 
 def parse_args(argv: list[str]) -> tuple[str, dict]:

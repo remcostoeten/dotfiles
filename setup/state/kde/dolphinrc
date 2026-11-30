@@ -7,7 +7,7 @@ update_info=dolphin_detailsmodesettings.upd:rename-leading-padding
 PreviewSize=144
 
 [DetailsMode]
-PreviewSize=208
+PreviewSize=128
 
 [General]
 LockPanels=false

@@ -54,7 +54,7 @@ NightTemperature=3600
 [Plugins]
 better_blur_dxEnabled=true
 blendchangesEnabled=false
-blurEnabled=true
+blurEnabled=false
 compactdesktoposdEnabled=true
 dialogparentEnabled=false
 diminactiveEnabled=false
@@ -62,6 +62,7 @@ fadingpopupsEnabled=false
 frozenappEnabled=false
 fullscreenEnabled=false
 hidecursorEnabled=true
+kwin4_effect_shapecornersEnabled=true
 maximizeEnabled=false
 mousemarkEnabled=false
 movetodesktopfollowEnabled=true
@@ -76,6 +77,12 @@ translucencyEnabled=false
 virtualdesktopsonlyonprimaryEnabled=true
 windowapertureEnabled=false
 
+[Round-Corners]
+ActiveOutlineUseCustom=false
+ActiveOutlineUsePalette=true
+InactiveCornerRadius=14
+Size=14
+
 [ScreenEdges]
 RemainActiveOnFullscreen=false
 
@@ -84,7 +91,7 @@ BorderAlternativeActivate=3
 DelayTime=0
 DesktopMode=0
 HighlightWindows=false
-LayoutName=current_desktop
+LayoutName=all_windows
 SwitchingMode=0
 
 [TabBoxAlternative]
@@ -108,7 +115,7 @@ MaxLuminance=450
 Reference=450
 
 [Xwayland]
-Scale=2
+Scale=1.5
 XwaylandEisNoPromptApps=handy,xdotool
 
 [org.kde.kdecoration2]

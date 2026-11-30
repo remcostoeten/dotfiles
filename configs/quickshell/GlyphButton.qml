@@ -5,6 +5,7 @@ Text {
 
     property bool interactive: true
     property bool outlined: false
+    readonly property bool hovered: area.containsMouse
     signal clicked
 
     font.family: Theme.fontGlyph

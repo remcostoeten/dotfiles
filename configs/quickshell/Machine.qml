@@ -12,6 +12,7 @@ Singleton {
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
     readonly property bool muted: sink?.audio?.muted ?? false
+    readonly property real maxVolume: 1.5
     readonly property real volume: sink?.audio?.volume ?? 0
     readonly property var devices: Networking.devices.values
     readonly property bool online: devices.length === 0 || devices.some(device => device.connected)
@@ -19,7 +20,13 @@ Singleton {
     property bool stateReady: false
 
     readonly property var audioNodes: Pipewire.nodes.values.filter(node => node.audio !== null)
-    readonly property var sinks: defaultFirst(byClass("Audio/Sink"), sink)
+    readonly property var jackSinks: ({
+            "front_jack": "Front Line Out Surround Jack",
+            "rear_jack": "Line Out Front Jack"
+        })
+    property var pluggedJacks: []
+    readonly property var allSinks: byClass("Audio/Sink")
+    readonly property var sinks: defaultFirst(allSinks.filter(node => node === sink || isPlugged(node)), sink)
     readonly property var sources: defaultFirst(byClass("Audio/Source"), source)
     readonly property var hiddenApps: ["kiekje"]
     readonly property var appStreams: byClass("Stream/Output/Audio").filter(node => appName(node) !== "" && !hiddenApps.includes(appName(node)))
@@ -72,6 +79,24 @@ Singleton {
 
     function unique(values) {
         return [...new Set(values)];
+    }
+
+    function isPlugged(node) {
+        const jack = jackSinks[node?.name];
+        return jack === undefined || pluggedJacks.includes(jack);
+    }
+
+    function loadJacks(text) {
+        let name = "";
+        const plugged = [];
+        text.split("\n").forEach(line => {
+            const control = line.match(/name='([^']+)'/);
+            if (control)
+                name = control[1];
+            else if (line.trim() === ": values=on")
+                plugged.push(name);
+        });
+        pluggedJacks = plugged;
     }
 
     function byClass(mediaClass) {
@@ -178,7 +203,7 @@ Singleton {
         if (!node?.audio)
             return;
         node.audio.muted = false;
-        node.audio.volume = Math.max(0, Math.min(1, value));
+        node.audio.volume = Math.max(0, Math.min(maxVolume, value));
     }
 
     function toggleNodeMute(node) {
@@ -199,7 +224,7 @@ Singleton {
     }
 
     function sinkNamed(name) {
-        return sinks.find(node => node.name === name) ?? null;
+        return allSinks.find(node => node.name === name) ?? null;
     }
 
     function exceptionFor(subject) {
@@ -305,6 +330,31 @@ Singleton {
         id: routeTimer
         interval: 250
         onTriggered: root.misrouted.forEach(stream => root.moveStream(stream, root.targetFor(stream)))
+    }
+
+    Process {
+        id: jackRead
+        running: true
+        command: ["amixer", "-c", "PCH", "contents"]
+        stdout: StdioCollector {
+            onStreamFinished: root.loadJacks(text)
+        }
+    }
+
+    Process {
+        id: jackMonitor
+        running: true
+        command: ["alsactl", "monitor", "hw:PCH"]
+        stdout: SplitParser {
+            onRead: jackRead.running = true
+        }
+        onExited: jackRestart.restart()
+    }
+
+    Timer {
+        id: jackRestart
+        interval: 2000
+        onTriggered: jackMonitor.running = true
     }
 
     Process {

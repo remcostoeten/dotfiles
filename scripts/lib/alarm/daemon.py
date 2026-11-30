@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Background alarm with a tray icon that outlives the terminal that started it.
 
-Usage: daemon.py --end EPOCH --label TEXT [--popup TEXT] [--snooze SECONDS] --state-dir DIR
-Writes DIR/<pid>.state as key=value lines for viewers. SIGTERM cancels,
-SIGUSR1 dismisses a ringing alarm and SIGUSR2 snoozes it.
+Usage: daemon.py --end EPOCH --label TEXT [--popup TEXT] [--snooze SECONDS]
+                 [--start EPOCH] --state-dir DIR [--persist-dir DIR --id ID]
+Writes DIR/<pid>.state as key=value lines for viewers. SIGTERM stops the
+process, SIGUSR1 dismisses a ringing alarm and SIGUSR2 snoozes it.
+With --persist-dir the alarm is saved as <id>.alarm so it can be started again
+after a restart; it is forgotten when cancelled, dismissed or timed out, but
+kept when the process is only terminated (logout, shutdown).
 """
 
 import argparse
+import fcntl
 import math
 import os
 import shutil
@@ -49,6 +54,9 @@ SOUNDS = (
 RING_LIMIT = 120
 ICON_SIZE = 64
 ACCENT = (254 / 255, 81 / 255, 1 / 255)
+ACCENT_HEX = "#fe5101"
+TRACK_HEX = "#6b6b6b"
+BAR_CELLS = 16
 TRACK = (0.33, 0.33, 0.33)
 TEXT = (0.93, 0.93, 0.93)
 
@@ -75,6 +83,17 @@ def duration_text(seconds):
     if minutes and secs:
         return "{}m{}s".format(minutes, secs)
     return "{}m".format(minutes) if minutes else "{}s".format(secs)
+
+
+def escape_markup(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def bar_markup(progress):
+    filled = round(BAR_CELLS * min(1.0, max(0.0, progress)))
+    return '<font color="{}">{}</font><font color="{}">{}</font>'.format(
+        ACCENT_HEX, "▰" * filled, TRACK_HEX, "▱" * (BAR_CELLS - filled)
+    )
 
 
 def stop_process(process):
@@ -122,14 +141,19 @@ class Alarm:
         self.label = args.label
         self.popup = args.popup or args.label
         self.snooze = args.snooze
-        self.start = int(time.time())
+        self.start = args.start or int(time.time())
         self.end = args.end
+        self.persist_path = None
+        self.lock = None
+        if args.persist_dir and args.id:
+            self.claim(args.persist_dir, args.id)
         self.phase = "waiting"
         self.rang_at = ""
         self.ring_started = 0.0
         self.sound = None
         self.overlay = None
         self.icon_key = None
+        self.tooltip_key = None
         self.icon_serial = 0
         self.icon_path = None
         self.state_path = os.path.join(args.state_dir, "{}.state".format(os.getpid()))
@@ -138,8 +162,41 @@ class Alarm:
         self.indicator = None
         self.build_tray()
         self.write_state()
+        self.write_persisted()
         GLib.timeout_add(250, self.tick)
         self.tick()
+
+    def claim(self, directory, alarm_id):
+        os.makedirs(directory, exist_ok=True)
+        self.lock = open(os.path.join(directory, alarm_id + ".lock"), "w")
+        try:
+            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit(0)
+        self.persist_path = os.path.join(directory, alarm_id + ".alarm")
+
+    def write_persisted(self):
+        if self.persist_path is None:
+            return
+        lines = {
+            "start": self.start,
+            "end": self.end,
+            "snooze": self.snooze,
+            "label": self.label,
+            "popup": self.popup,
+        }
+        temp = self.persist_path + ".tmp"
+        with open(temp, "w") as handle:
+            for key, value in lines.items():
+                handle.write("{}={}\n".format(key, str(value).replace("\n", " ")))
+        os.replace(temp, self.persist_path)
+
+    def forget(self):
+        if self.persist_path is None:
+            return
+        for path in (self.persist_path, self.persist_path + ".tmp", self.lock.name):
+            if os.path.exists(path):
+                os.remove(path)
 
     def build_tray(self):
         if Indicator is None:
@@ -198,6 +255,13 @@ class Alarm:
             GLib.timeout_add(2000, self.remove_icon, self.icon_path)
         self.icon_path = path
 
+    def set_tooltip(self, title, body):
+        key = (title, body)
+        if self.indicator is None or key == self.tooltip_key:
+            return
+        self.tooltip_key = key
+        self.indicator.set_tooltip_full("alarm-clock", title, body)
+
     def remove_icon(self, path):
         if os.path.exists(path):
             os.remove(path)
@@ -214,11 +278,24 @@ class Alarm:
             self.set_icon((total - left) / total, short_text(left), False)
             if self.indicator is not None:
                 self.indicator.set_title("{} · {} left".format(self.label, clock_text(left)))
+                percent = int((total - left) * 100 / total)
+                self.set_tooltip(
+                    escape_markup(self.label),
+                    "<b>{}</b> left · rings at {}<br>{}  {}%".format(
+                        clock_text(left), self.at_text(), bar_markup((total - left) / total), percent
+                    ),
+                )
                 self.title_item.set_label("{} · rings at {}".format(self.label, self.at_text()))
                 self.left_item.set_label("{} left".format(clock_text(left)))
         elif self.phase == "ringing":
             elapsed = now - self.ring_started
             self.set_icon(1, "!", True, int(elapsed * 2) % 2 == 0)
+            self.set_tooltip(
+                escape_markup(self.label),
+                '<font color="{}"><b>Ringing</b></font> since {}<br>Snooze {} or stop it from the menu'.format(
+                    ACCENT_HEX, self.rang_at, duration_text(self.snooze)
+                ),
+            )
             self.keep_sound()
             self.check_overlay()
             if self.phase == "ringing" and elapsed >= RING_LIMIT:
@@ -308,12 +385,15 @@ class Alarm:
             self.snooze_item.hide()
             self.stop_item.set_label("Cancel alarm")
         self.write_state()
+        self.write_persisted()
         self.tick()
 
-    def finish(self, reason):
+    def finish(self, reason, keep=False):
         if self.phase == "ended":
             return True
         self.phase = "ended"
+        if not keep:
+            self.forget()
         self.stop_sound()
         self.stop_overlay()
         if self.indicator is not None:
@@ -331,7 +411,7 @@ class Alarm:
         return False
 
     def on_term(self):
-        return self.finish("cancelled")
+        return self.finish("cancelled", keep=True)
 
     def on_dismiss(self):
         if self.phase == "ringing":
@@ -349,7 +429,10 @@ def main():
     parser.add_argument("--label", default="Alarm")
     parser.add_argument("--popup", default="")
     parser.add_argument("--snooze", type=int, default=300)
+    parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--state-dir", required=True)
+    parser.add_argument("--persist-dir", default="")
+    parser.add_argument("--id", default="")
     args = parser.parse_args()
 
     os.makedirs(args.state_dir, exist_ok=True)

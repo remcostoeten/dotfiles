@@ -33,9 +33,13 @@ Item {
                 Media.player?.togglePlaying();
                 return;
             }
+            if (root.expanded && mouse.y > root.headerBand)
+                return;
             NotchState.open = !NotchState.open;
         }
         onWheel: wheel => {
+            if (root.expanded && wheel.y > root.headerBand)
+                return;
             if (wheel.angleDelta.x !== 0) {
                 Desktops.step(wheel.angleDelta.x < 0 ? 1 : -1);
                 return;

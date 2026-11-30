@@ -5,7 +5,7 @@ command = /usr/bin/fish
 # Background
 background-opacity = 0.9
 background-opacity-cells = false
-background-blur = true
+background-blur = 24
 
 background-image = 
 background-image-opacity = 1.00
@@ -13,12 +13,13 @@ background-image-fit = cover
 
 
 # Theme
-theme = pocket
-cursor-style = block
+theme = noir
+cursor-style = underline
+shell-integration-features = no-cursor
 cursor-style-blink = false
 bold-is-bright = false
 minimum-contrast = 1.1
-unfocused-split-opacity = 0.85
+unfocused-split-opacity = 0.55
 
 
 # Window Appearance
@@ -27,16 +28,16 @@ gtk-titlebar = true
 window-show-tab-bar = auto
 gtk-toolbar-style = flat
 gtk-custom-css = gtk.css
-gtk-custom-css = themes/pocket-gtk.css
-window-padding-x = 28
-window-padding-y = 24
+gtk-custom-css = themes/noir-gtk.css
+window-padding-x = 20
+window-padding-y = 20
 window-padding-balance = true
 
 
 # Font & Typography
-font-family = "CommitMono Nerd Font"
-font-size = 14
-adjust-cell-height = 20%
+font-family = "ComicShannsMono Nerd Font"
+font-size = 16
+adjust-cell-height = 40%
 
 
 # Terminal Behavior
@@ -119,7 +120,7 @@ keybind = ctrl+shift+arrow_up=resize_split:up,40
 
 # Split Layout
 # Make all current splits equal in size
-keybind = ctrl+shift+e=equalize_splits
+keybind = ctrl+shift+e=ignore
 
 
 # Mouse
@@ -128,3 +129,8 @@ copy-on-select = true
 
 config-file = ?/home/remcostoeten/.config/aether/theme/ghostty.conf
 adjust-cell-width = 0%
+
+
+# Cursor trail
+custom-shader = shaders/cursor-trail.glsl
+custom-shader-animation = true

@@ -5,6 +5,7 @@ Item {
 
     property real level: 0
     property bool muted: false
+    property bool lit: false
     readonly property real clamped: Math.max(0, Math.min(1, level))
     signal moved(real value)
 
@@ -33,9 +34,9 @@ Item {
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         x: track.width * root.clamped - width / 2
-        width: 12
-        height: 12
-        radius: 6
+        width: root.lit ? 14 : 12
+        height: width
+        radius: width / 2
         color: Theme.text
     }
 

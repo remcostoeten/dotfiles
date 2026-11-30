@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root {
+  --bg: #0f0f10;
+  --bar: #18181b;
+  --raised: #27272a;
+  --focus: #3f3f46;
+  --text: #e4e4e7;
+  --muted: #a1a1aa;
+  --on: #e4e4e7;
+  --on-text: #111113;
+  --bad: #f87171;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 12px;
+  background: var(--bar);
+  overflow-x: auto;
+  flex: none;
+}
+h1 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.group { display: flex; gap: 2px; padding: 2px; background: var(--bg); border-radius: 8px; flex: none; }
+.spacer { flex: 1; }
+button {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+button:hover { background: var(--raised); color: var(--text); }
+button:focus-visible { background: var(--focus); color: var(--text); }
+button[aria-pressed="true"] { background: var(--on); color: var(--on-text); }
+button[aria-pressed="true"]:focus-visible { background: #ffffff; }
+button .meta { margin-left: 6px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+button.failed { color: var(--bad); }
+main { flex: 1; min-height: 0; display: flex; }
+.pane { display: none; flex: 1; min-width: 0; flex-direction: column; }
+.pane.shown { display: flex; }
+main.all { overflow-x: auto; gap: 1px; }
+main.all .pane { display: flex; flex: 1 0 var(--col, 520px); }
+.pane h2 {
+  display: none;
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--bar);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+main.all .pane h2 { display: block; }
+.frame { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--bg); }
+iframe { width: 100%; max-width: var(--width, none); height: 100%; border: 0; background: #ffffff; }
+pre {
+  margin: 0;
+  padding: 24px;
+  width: 100%;
+  overflow: auto;
+  color: var(--bad);
+  font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  white-space: pre-wrap;
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <div class="group" id="tabs"></div>
+  <div class="spacer"></div>
+  <div class="group" id="widths"></div>
+</header>
+<main id="stage"></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const variants = JSON.parse(document.getElementById('data').textContent)
+const stage = document.getElementById('stage')
+const tabs = document.getElementById('tabs')
+const widths = document.getElementById('widths')
+const presets = [
+  { label: 'Full', value: 'none' },
+  { label: '1024', value: '1024px' },
+  { label: '768', value: '768px' },
+  { label: '390', value: '390px' },
+]
+const panes = []
+const tabButtons = []
+let current = 0
+
+function describe(variant) {
+  if (!variant.ok) return 'failed'
+  const speed = variant.fast === 'on' ? 'fast' : 'standard'
+  return `${variant.seconds}s ${speed}`
+}
+
+function addButton(parent, label, meta, onPress) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = label
+  if (meta) {
+    const span = document.createElement('span')
+    span.className = 'meta'
+    span.textContent = meta
+    button.append(span)
+  }
+  button.setAttribute('aria-pressed', 'false')
+  button.addEventListener('click', onPress)
+  parent.append(button)
+  return button
+}
+
+function buildPane(variant) {
+  const pane = document.createElement('section')
+  pane.className = 'pane'
+  const heading = document.createElement('h2')
+  heading.textContent = `${variant.label} · ${describe(variant)}`
+  const frame = document.createElement('div')
+  frame.className = 'frame'
+  if (variant.ok) {
+    const iframe = document.createElement('iframe')
+    iframe.title = variant.label
+    iframe.srcdoc = variant.html
+    frame.append(iframe)
+  } else {
+    const pre = document.createElement('pre')
+    pre.textContent = variant.error
+    frame.append(pre)
+  }
+  pane.append(heading, frame)
+  stage.append(pane)
+  return pane
+}
+
+function show(index) {
+  current = index
+  const all = index === variants.length
+  stage.classList.toggle('all', all)
+  panes.forEach((pane, at) => pane.classList.toggle('shown', all || at === index))
+  tabButtons.forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)))
+}
+
+function setWidth(index) {
+  stage.style.setProperty('--width', presets[index].value)
+  Array.from(widths.children).forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)))
+}
+
+variants.forEach((variant, index) => {
+  panes.push(buildPane(variant))
+  const button = addButton(tabs, `${index + 1} ${variant.label}`, describe(variant), () => show(index))
+  if (!variant.ok) button.classList.add('failed')
+  tabButtons.push(button)
+})
+tabButtons.push(addButton(tabs, '0 All', '', () => show(variants.length)))
+presets.forEach((preset, index) => addButton(widths, preset.label, '', () => setWidth(index)))
+
+document.addEventListener('keydown', (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const count = variants.length + 1
+  if (event.key === 'ArrowRight') show((current + 1) % count)
+  else if (event.key === 'ArrowLeft') show((current + count - 1) % count)
+  else if (event.key === '0') show(variants.length)
+  else if (/^[1-9]$/.test(event.key) && Number(event.key) <= variants.length) show(Number(event.key) - 1)
+})
+
+setWidth(0)
+show(0)
+</script>
+</body>
+</html>

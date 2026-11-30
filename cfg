@@ -31,5 +31,8 @@ if status is-interactive
     if type -q system-health
         system-health
     end
+    if type -q timer-notice
+        timer-notice
+    end
 end
 

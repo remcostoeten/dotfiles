@@ -4,7 +4,7 @@
         "type": "file",
         "source": "~/.config/dotfiles/configs/fastfetch/logos/noir.txt",
         "color": {
-            "1": "#e1c46d"
+            "1": "#acc7ff"
         },
         "padding": {
             "top": 2,
@@ -15,154 +15,154 @@
     "display": {
         "separator": " ",
         "color": {
-            "keys": "#4c4639",
-            "output": "#e9e2d4",
-            "separator": "#979080"
+            "keys": "#44474e",
+            "output": "#e2e2e9",
+            "separator": "#8e9099"
         },
         "percent": {
             "type": 3,
             "color": {
-                "green": "#aed18d",
-                "yellow": "#e8c26c",
-                "red": "#e1c46d"
+                "green": "#8fd5b0",
+                "yellow": "#fcb975",
+                "red": "#acc7ff"
             }
         }
     },
     "modules": [
         {
             "type": "custom",
-            "format": "{#38;2;76;70;57}┌─────────────────{#38;2;225;196;109}Hardware{#38;2;76;70;57}─────────────────┐"
+            "format": "{#38;2;68;71;78}┌─────────────────{#38;2;172;199;255}Hardware{#38;2;68;71;78}─────────────────┐"
         },
         {
             "type": "host",
             "key": "│ 󰌢 :",
             "format": "{name}",
-            "keyColor": "#e1c46d"
+            "keyColor": "#acc7ff"
         },
         {
             "type": "cpu",
             "key": "│  :",
             "format": "{name} ({cores-logical}) @ {freq-max}",
-            "keyColor": "#e8c26c"
+            "keyColor": "#fcb975"
         },
         {
             "type": "gpu",
             "key": "│ 󰢮 :",
             "format": "{name} [{type}]",
-            "keyColor": "#aed18d"
+            "keyColor": "#8fd5b0"
         },
         {
             "type": "display",
             "key": "│ 󰍹 :",
             "format": "{width}x{height} @ {refresh-rate} Hz",
-            "keyColor": "#8bd6b5"
+            "keyColor": "#80d4d6"
         },
         {
             "type": "disk",
             "key": "│ 󰋊 :",
             "folders": "/",
             "format": "{size-used} / {size-total} ({size-percentage}) - {filesystem}",
-            "keyColor": "#c5c0ff"
+            "keyColor": "#b1c5ff"
         },
         {
             "type": "memory",
             "key": "│  :",
-            "keyColor": "#eab5ed"
+            "keyColor": "#cdbdff"
         },
         {
             "type": "swap",
             "key": "│ 󰓡 :",
-            "keyColor": "#ffb1c3"
+            "keyColor": "#f1b3e7"
         },
         {
             "type": "custom",
-            "format": "{#38;2;76;70;57}└──────────────────────────────────────────┘"
+            "format": "{#38;2;68;71;78}└──────────────────────────────────────────┘"
         },
         "break",
         {
             "type": "custom",
-            "format": "{#38;2;76;70;57}┌─────────────────{#38;2;225;196;109}Software{#38;2;76;70;57}─────────────────┐"
+            "format": "{#38;2;68;71;78}┌─────────────────{#38;2;172;199;255}Software{#38;2;68;71;78}─────────────────┐"
         },
         {
             "type": "os",
             "key": "│ 󰣇 :",
             "format": "{pretty-name}",
-            "keyColor": "#e1c46d"
+            "keyColor": "#acc7ff"
         },
         {
             "type": "de",
             "key": "│ 󰧨 :",
-            "keyColor": "#e8c26c"
+            "keyColor": "#fcb975"
         },
         {
             "type": "wm",
             "key": "│  :",
             "format": "{pretty-name} ({protocol-name})",
-            "keyColor": "#aed18d"
+            "keyColor": "#8fd5b0"
         },
         {
             "type": "kernel",
             "key": "│  :",
             "format": "Linux {release}",
-            "keyColor": "#8bd6b5"
+            "keyColor": "#80d4d6"
         },
         {
             "type": "shell",
             "key": "│  :",
-            "keyColor": "#c5c0ff"
+            "keyColor": "#b1c5ff"
         },
         {
             "type": "terminal",
             "key": "│  :",
-            "keyColor": "#eab5ed"
+            "keyColor": "#cdbdff"
         },
         {
             "type": "packages",
             "key": "│ 󰏖 :",
             "format": "{pacman} (pacman), {flatpak-system} (flatpak-system), {flatpak-user} (flatpak-user)",
-            "keyColor": "#ffb1c3"
+            "keyColor": "#f1b3e7"
         },
         {
             "type": "custom",
             "key": "│ 󰏘 :",
-            "format": "Pocket {#38;2;233;226;212}●{#38;2;225;196;109}●●{#38;2;232;194;108}●{#38;2;174;209;141}●{#38;2;151;144;128}●",
-            "keyColor": "#e1c46d"
+            "format": "Pocket {#38;2;226;226;233}●{#38;2;172;199;255}●●{#38;2;252;185;117}●{#38;2;143;213;176}●{#38;2;142;144;153}●",
+            "keyColor": "#acc7ff"
         },
         {
             "type": "terminalfont",
             "key": "│  :",
-            "keyColor": "#e8c26c"
+            "keyColor": "#fcb975"
         },
         {
             "type": "custom",
-            "format": "{#38;2;76;70;57}└──────────────────────────────────────────┘"
+            "format": "{#38;2;68;71;78}└──────────────────────────────────────────┘"
         },
         "break",
         {
             "type": "custom",
-            "format": "{#38;2;76;70;57}┌──────────{#38;2;225;196;109}Age / Uptime / Update{#38;2;76;70;57}───────────┐"
+            "format": "{#38;2;68;71;78}┌──────────{#38;2;172;199;255}Age / Uptime / Update{#38;2;68;71;78}───────────┐"
         },
         {
             "type": "command",
             "key": "│ 󱦟 :",
             "text": "birth=$(stat -c %W /); echo \"OS Age: $(( ($(date +%s) - birth) / 86400 )) days\"",
-            "keyColor": "#aed18d"
+            "keyColor": "#8fd5b0"
         },
         {
             "type": "uptime",
             "key": "│ 󰔟 :",
             "format": "Uptime: {?days}{days} days, {?}{hours} hours, {minutes} mins",
-            "keyColor": "#8bd6b5"
+            "keyColor": "#80d4d6"
         },
         {
             "type": "command",
             "key": "│ 󰚰 :",
             "text": "n=$(checkupdates 2>/dev/null | wc -l); echo \"Updates: $n pending\"",
-            "keyColor": "#c5c0ff"
+            "keyColor": "#b1c5ff"
         },
         {
             "type": "custom",
-            "format": "{#38;2;76;70;57}└──────────────────────────────────────────┘"
+            "format": "{#38;2;68;71;78}└──────────────────────────────────────────┘"
         }
     ]
 }

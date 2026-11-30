@@ -102,3 +102,10 @@ function dock
             return 1
     end
 end
+
+# DOCSTRING: Run the chudcs2 build from its repo (passes extra args through)
+function cs
+    pushd ~/counterstrike/chudcs2
+    sudo ./build/chudcs2 $argv
+    popd
+end

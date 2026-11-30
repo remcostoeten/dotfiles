@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONFIG="$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-icons"
+STATE="$STATE_DIR/folder-containments"
+FOLDER=org.kde.plasma.folder
+EMPTY=org.kde.desktopcontainment
+
+function usage {
+	cat <<EOF
+Usage: desktop-icons [toggle|on|off|status]
+
+Shows or hides the KDE Plasma desktop icons by switching each desktop
+between the Folder View and the plain Desktop layout. Restarts plasmashell.
+
+  toggle   Switch between on and off (default)
+  on       Show icons on the screens that had them before 'off'
+  off      Hide icons on every screen
+  status   Print on or off
+EOF
+}
+
+function containments_with_plugin {
+	awk -v plugin="$1" '
+		/^\[Containments\]\[[0-9]+\]$/ { id = $0; gsub(/[^0-9]/, "", id); next }
+		/^\[/ { id = "" }
+		id != "" && $0 == "plugin=" plugin { print id }
+	' "$CONFIG"
+}
+
+function status {
+	if [[ -n "$(containments_with_plugin "$FOLDER")" ]]; then
+		echo on
+	else
+		echo off
+	fi
+}
+
+function set_plugin {
+	local plugin="$1"
+	shift
+	systemctl --user stop plasma-plasmashell
+	for id in "$@"; do
+		kwriteconfig6 --file "$CONFIG" --group Containments --group "$id" --key plugin "$plugin"
+	done
+	systemctl --user start plasma-plasmashell
+}
+
+function hide_icons {
+	local ids
+	mapfile -t ids < <(containments_with_plugin "$FOLDER")
+	if ((${#ids[@]} == 0)); then
+		echo "Desktop icons are already hidden"
+		return
+	fi
+	mkdir -p "$STATE_DIR"
+	printf '%s\n' "${ids[@]}" >"$STATE"
+	set_plugin "$EMPTY" "${ids[@]}"
+	echo "Desktop icons hidden"
+}
+
+function show_icons {
+	local ids
+	if [[ -s "$STATE" ]]; then
+		mapfile -t ids <"$STATE"
+	else
+		mapfile -t ids < <(containments_with_plugin "$EMPTY")
+	fi
+	if ((${#ids[@]} == 0)); then
+		echo "Desktop icons are already shown"
+		return
+	fi
+	set_plugin "$FOLDER" "${ids[@]}"
+	rm -f "$STATE"
+	echo "Desktop icons shown"
+}
+
+if [[ ! -f "$CONFIG" ]]; then
+	echo "desktop-icons: $CONFIG not found, is this KDE Plasma?" >&2
+	exit 1
+fi
+
+case "${1:-toggle}" in
+toggle)
+	if [[ "$(status)" == on ]]; then hide_icons; else show_icons; fi
+	;;
+on | show) show_icons ;;
+off | hide) hide_icons ;;
+status) status ;;
+-h | --help | help) usage ;;
+*)
+	usage >&2
+	exit 1
+	;;
+esac

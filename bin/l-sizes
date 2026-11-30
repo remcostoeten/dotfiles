@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -u
+
+dir=$(realpath -- "${1:-.}") || exit 1
+cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/l-sizes"
+mkdir -p "$cache_root"
+key=$(printf %s "$dir" | md5sum | cut -d' ' -f1)
+cache="$cache_root/$key"
+tmp="$cache.tmp"
+lock="$cache.lock"
+
+find "$lock" -maxdepth 0 -mmin +120 -exec rmdir {} \; 2>/dev/null
+mkdir "$lock" 2>/dev/null || exit 0
+trap 'rm -f -- "$tmp"; rmdir -- "$lock"' EXIT
+
+cd -- "$dir" || exit 1
+shopt -s nullglob
+: >"$tmp"
+
+for entry in */; do
+    name=${entry%/}
+    [ -L "$name" ] && continue
+    size=$(nice -n 19 ionice -c 3 du -sxh -- "$name" 2>/dev/null | cut -f1)
+    [ -n "$size" ] || continue
+    printf '%s\t%s\n' "$name" "${size/K/k}" | tee -a "$tmp" >>"$cache"
+done
+
+mv -- "$tmp" "$cache"

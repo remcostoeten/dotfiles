@@ -23,3 +23,16 @@ end
 
 # DOCSTRING: Fix GNOME mouse/input issues by restarting GNOME Shell without logging out
 alias restartgnome 'command restartgnome'
+
+# DOCSTRING: Reset KDE desktop zoom to actual size
+function resetzoom --description "Reset KDE desktop zoom to actual size"
+    set -l qdbus_bin (command -s qdbus6; or command -s qdbus)
+
+    if test -z "$qdbus_bin"
+        echo "resetzoom: qdbus6 or qdbus is required" >&2
+        return 1
+    end
+
+    $qdbus_bin[1] org.kde.kglobalaccel /component/kwin \
+        org.kde.kglobalaccel.Component.invokeShortcut view_actual_size >/dev/null
+end

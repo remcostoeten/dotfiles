@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Restore current-time alarms
+Comment=Bring saved current-time alarms back to the tray after a restart
+Exec=/home/remcostoeten/.config/dotfiles/bin/current-time alarm --restore
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
