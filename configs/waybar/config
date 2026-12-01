@@ -11,7 +11,7 @@
   "gtk-layer-shell": true,
   "modules-left": ["hyprland/workspaces", "hyprland/window"],
   "modules-center": ["clock"],
-  "modules-right": ["cpu", "memory", "pulseaudio", "network", "custom/bluetooth-panel", "tray", "custom/power"],
+  "modules-right": ["cpu", "memory", "pulseaudio", "network", "tray", "custom/power"],
 
   "hyprland/workspaces": {
     "disable-scroll": false,
@@ -67,16 +67,6 @@
     "format-ethernet": " Connected",
     "format-disconnected": " Offline",
     "on-click": "nm-connection-editor"
-  },
-
-  "custom/bluetooth-panel": {
-    "exec": "~/.local/bin/bluetooth-waybar",
-    "return-type": "json",
-    "interval": 5,
-    "format": "{}",
-    "tooltip": true,
-    "on-click": "bluetooth-panel",
-    "on-click-right": "bluetooth-panel-menu"
   },
 
   "custom/power": {

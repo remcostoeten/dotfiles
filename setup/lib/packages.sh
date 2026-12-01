@@ -1,26 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-detect_os_family() {
-    if [[ -r /etc/os-release ]]; then
-        # shellcheck disable=SC1091
-        source /etc/os-release
-        case "${ID:-}" in
-            arch|manjaro|endeavouros|cachyos|artix)
-                echo "arch"
-                ;;
-            ubuntu|debian|linuxmint|pop|zorin|elementary)
-                echo "debian"
-                ;;
-            *)
-                echo "${ID_LIKE:-unknown}"
-                ;;
-        esac
-    else
-        echo "unknown"
-    fi
-}
-
 init_packages() {
     VERBOSE=false
 }

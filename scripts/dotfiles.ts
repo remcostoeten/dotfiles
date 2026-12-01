@@ -949,6 +949,7 @@ const PROMPT_NOTES: Record<string, string> = {
     gruvbox: 'Gruvbox rainbow powerline chain, warm earthy segments',
     hollow: 'Two-line prompt in the Sleepy Hollow palette, ember accents, compact git symbols',
     minimal: 'Single line, muted ink palette, only path + git + duration',
+    noir: 'Orange block path + charcoal git segment, mirrors the noir nvim statusline',
     powerline: 'Powerline segments with solid backgrounds, right-aligned clock',
     rice: 'Two-line box-drawing prompt, pastel rice palette, verbose runtime versions',
     tokyo: 'Tokyo Night rounded blue gradient segments with clock'

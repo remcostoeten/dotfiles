@@ -23,10 +23,6 @@ end
 
 set -gx PYTHONDONTWRITEBYTECODE 1
 
-# History settings
-set -gx HISTSIZE 10000
-set -gx SAVEHIST 10000
-
 # Add tool bin directories to PATH (if set in env)
 if set -q FLYCTL_INSTALL; and test -d "$FLYCTL_INSTALL/bin"
     set -gx PATH "$FLYCTL_INSTALL/bin" $PATH

@@ -136,10 +136,6 @@ configure_gnome_desktop() {
     log_success "Desktop aesthetics configured"
 }
 
-configure_desktop() {
-    configure_gnome_desktop
-}
-
 configure_kde_desktop() {
     log_info "Configuring KDE Plasma desktop aesthetics..."
 
@@ -797,24 +793,6 @@ install_package() {
             return 1
             ;;
     esac
-}
-
-install_all() {
-    install_category "essential"
-    install_category "langs"
-    install_category "tools"
-    install_category "curl-tools"
-    install_category "npm-tools"
-    install_category "git-tools"
-    install_category "editors"
-    install_category "terminals"
-    install_category "docker"
-    install_category "system"
-    install_category "hardware"
-    install_category "media"
-    install_category "fonts"
-    install_category "desktop"
-    install_category "phonedrop"
 }
 
 category=""

@@ -66,7 +66,9 @@ end
 alias mkdir='mkdir -p'
 
 # DOCSTRING: Modern system monitor
-alias top='btm'
+if type -q btm
+    alias top='btm'
+end
 
 # DOCSTRING: Quick shell command helper
 alias q='qs -c ii'

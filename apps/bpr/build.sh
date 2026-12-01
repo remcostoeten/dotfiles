@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Build the `bpr` tool and install it to ~/.config/dotfiles/bin/bpr.
-# Run this on each machine (Go required). The previous bash implementation is
-# preserved at bin/bpr.bash.
+# Run this on each machine (Go required).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
