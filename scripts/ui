@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 
 # UI Toolkit Wrapper Script
-# Handles both Python toolkit and import transformer functionality
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 PYTHON_SCRIPT="$SCRIPT_DIR/../scripts/lib/ui/toolkit.py"
-IMPORT_TRANSFORMER="$SCRIPT_DIR/lib/ui/import-transformer"
 
 # Colors for output
 RED='\033[0;31m'
@@ -23,50 +21,12 @@ show_help() {
     echo "Usage: ui [command] [options]"
     echo ""
     echo "Commands:"
-    echo "  transform <file|dir>    Transform UI imports to barrel imports"
     echo "  toolkit [args...]       Use the Python UI toolkit"
     echo "  help                    Show this help message"
     echo ""
-    echo "Transform Options:"
-    echo "  --dry-run              Show changes without modifying files"
-    echo "  --recursive            Process all files in directory recursively"
-    echo "  --backup               Create backup files before modification"
-    echo ""
     echo "Examples:"
-    echo "  ui transform src/components/UserCard.tsx"
-    echo "  ui transform src/components --recursive --dry-run"
     echo "  ui toolkit --help"
     echo ""
-}
-
-handle_transform() {
-    if [ -z "$1" ]; then
-        echo -e "${RED}❌ Error: Please specify a file or directory to transform${NC}"
-        echo "Usage: ui transform <file|directory> [options]"
-        exit 1
-    fi
-
-    if [ ! -f "$IMPORT_TRANSFORMER" ]; then
-        echo -e "${RED}❌ Error: UI import transformer not found at: $IMPORT_TRANSFORMER${NC}"
-        exit 1
-    fi
-
-    # Build the command with all transform arguments
-    cmd="$IMPORT_TRANSFORMER \"$1\""
-    shift
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --dry-run|--recursive|--backup)
-                cmd="$cmd $1"
-                ;;
-            *)
-                echo -e "${YELLOW}⚠️  Warning: Unknown option '$1' for transform command${NC}"
-                ;;
-        esac
-        shift
-    done
-
-    eval "$cmd"
 }
 
 # Check if the first argument is a known command
@@ -76,10 +36,6 @@ if [ $# -eq 0 ]; then
 fi
 
 case "$1" in
-    "transform")
-        shift
-        handle_transform "$@"
-        ;;
     "toolkit")
         shift
         if [ ! -f "$PYTHON_SCRIPT" ]; then
@@ -95,7 +51,7 @@ case "$1" in
         # Default behavior: forward to Python toolkit for backward compatibility
         if [ ! -f "$PYTHON_SCRIPT" ]; then
             echo -e "${RED}❌ Error: UI toolkit not found at: $PYTHON_SCRIPT${NC}"
-            echo -e "${YELLOW}💡 Did you mean 'ui transform' or 'ui toolkit'?${NC}"
+            echo -e "${YELLOW}💡 Did you mean 'ui toolkit'?${NC}"
             exit 1
         fi
         exec python3 "$PYTHON_SCRIPT" "$@"

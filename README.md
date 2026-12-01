@@ -141,7 +141,7 @@ Most commands follow the same pattern: the implementation lives in `scripts/`, a
 | `wallpaper` | Wallpaper selection and rotation | [scripts/wallpaper](scripts/wallpaper) | `wallpaper help`<br>`wallpaper r`<br>`wallpaper o` |
 | `db` | Database connection manager and helper UI | [scripts/db](scripts/db) | `db connections`<br>`db connect postgres`<br>`db turso` |
 | `secret` | Local secret manager | [scripts/secret](scripts/secret) | `secret --add`<br>`secret -v`<br>`secret --help` |
-| `ui` | UI toolkit for component transforms and analysis | [scripts/ui](scripts/ui) | `ui transform src/components/UserCard.tsx`<br>`ui toolkit --help` |
+| `ui` | UI toolkit for component analysis | [scripts/ui](scripts/ui) | `ui toolkit --help` |
 | `create` | Smart file and directory creation helper | [scripts/create](scripts/create) | `create src/utils/file.ts`<br>`create components/button/`<br>`create --history 25` |
 | `fastfetch-startup` | Startup banner runner | `-` | `fastfetch-startup` |
 | `system-health` | Memory, disk and `/tmp` pressure report shown on shell startup when a threshold is crossed | [bin/system-health](bin/system-health) | `system-health`<br>`system-health --all`<br>`system-health --quiet` |

@@ -21,9 +21,6 @@ function fantasy
     return $statuses[1]
 end
 
-# DOCSTRING: Fix GNOME mouse/input issues by restarting GNOME Shell without logging out
-alias restartgnome 'command restartgnome'
-
 # DOCSTRING: Reset KDE desktop zoom to actual size
 function resetzoom --description "Reset KDE desktop zoom to actual size"
     set -l qdbus_bin (command -s qdbus6; or command -s qdbus)
