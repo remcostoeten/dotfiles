@@ -1,5 +1,6 @@
 mod platform;
 
+use crate::platform::{NotificationManager, NotificationRequest, NotificationTarget};
 use chrono::Utc;
 use clap::Parser;
 use std::path::PathBuf;
@@ -9,7 +10,7 @@ use todo_core::Core;
 use todo_ipc::{AsyncIpcListener, AsyncIpcStream, IpcEndpoint, write_ndjson};
 use todo_protocol::*;
 use tokio::io::{AsyncBufReadExt, AsyncWrite, BufReader};
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, mpsc};
 
 #[derive(Debug, Parser)]
 #[command(name = "todod", about = "todo v2 background daemon")]
@@ -26,13 +27,26 @@ struct Args {
 struct DaemonState {
     core: Mutex<Core>,
     events_tx: broadcast::Sender<Event>,
-    scheduler_rearm: Notify,
+    scheduler_rearm: Arc<Notify>,
+    notifier: Arc<NotificationManager>,
     started_at: Instant,
     db_path: PathBuf,
     endpoint: IpcEndpoint,
 }
 
 impl DaemonState {
+    fn execute_command(&self, cmd: Command) -> Result<CommandResult, todo_core::error::CoreError> {
+        let outcome = {
+            let mut core = self.core.lock().expect("core mutex");
+            core.execute(cmd)?
+        };
+        self.scheduler_rearm.notify_one();
+        for ev in outcome.events {
+            let _ = self.events_tx.send(ev);
+        }
+        Ok(outcome.result)
+    }
+
     fn handle_request(&self, req: RequestEnvelope) -> ResponseEnvelope {
         if req.v != PROTOCOL_VERSION {
             return ResponseEnvelope::err(
@@ -46,22 +60,10 @@ impl DaemonState {
         }
 
         match req.kind {
-            RequestKind::Command { payload } => {
-                let outcome = {
-                    let mut core = self.core.lock().expect("core mutex");
-                    core.execute(payload)
-                };
-                match outcome {
-                    Ok(out) => {
-                        self.scheduler_rearm.notify_one();
-                        for ev in out.events {
-                            let _ = self.events_tx.send(ev);
-                        }
-                        ResponseEnvelope::ok(req.id, ResponsePayload::Command(out.result))
-                    }
-                    Err(err) => ResponseEnvelope::err(req.id, err.code(), err.to_string()),
-                }
-            }
+            RequestKind::Command { payload } => match self.execute_command(payload) {
+                Ok(result) => ResponseEnvelope::ok(req.id, ResponsePayload::Command(result)),
+                Err(err) => ResponseEnvelope::err(req.id, err.code(), err.to_string()),
+            },
             RequestKind::Query { payload } => match payload {
                 Query::DaemonInfo => {
                     let (seq, next_wakeup_at) = {
@@ -143,14 +145,31 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let core = Core::open(&db_path)?;
     let (events_tx, _) = broadcast::channel::<Event>(128);
+    let (action_tx, mut action_rx) = mpsc::unbounded_channel::<Command>();
+    let notifier = Arc::new(NotificationManager::new(action_tx).await);
+
     let state = Arc::new(DaemonState {
         core: Mutex::new(core),
         events_tx,
-        scheduler_rearm: Notify::new(),
+        scheduler_rearm: Arc::new(Notify::new()),
+        notifier,
         started_at: Instant::now(),
         db_path: db_path.clone(),
         endpoint: listener.endpoint().clone(),
     });
+
+    // Apply interactive desktop notification button clicks directly to core state.
+    let action_state = Arc::clone(&state);
+    tokio::spawn(async move {
+        while let Some(cmd) = action_rx.recv().await {
+            if let Err(err) = action_state.execute_command(cmd) {
+                eprintln!("[todod] notification action failed: {err}");
+            }
+        }
+    });
+
+    // Monitor OS suspend/resume & clock/timezone jumps to recover missed alarms immediately.
+    platform::spawn_wake_monitor(Arc::clone(&state.scheduler_rearm));
 
     // Spawn sleep-efficient scheduler loop.
     let sched_state = Arc::clone(&state);
@@ -297,22 +316,41 @@ async fn scheduler_loop(state: Arc<DaemonState>) {
         };
 
         if let Ok(outcome) = due_outcome {
+            for ev in outcome.events {
+                let _ = state.events_tx.send(ev);
+            }
             for alarm in outcome.triggered_alarms {
                 let title = match alarm.kind {
                     AlarmKind::Timer => "Timer done",
                     AlarmKind::Alarm => "Alarm",
                     AlarmKind::Reminder => "Task reminder",
                 };
-                platform::send_notification(title, &alarm.label).await;
+                platform::play_alert_sound(alarm.sound.as_deref());
                 if let Some(hook) = alarm.on_fire {
                     platform::spawn_hook(hook);
                 }
+                state
+                    .notifier
+                    .send(NotificationRequest {
+                        title: title.to_string(),
+                        body: alarm.label,
+                        target: NotificationTarget::Alarm {
+                            alarm_id: alarm.id,
+                            task_id: alarm.task_id,
+                        },
+                    })
+                    .await;
             }
             for focus in outcome.ended_focus {
-                platform::send_notification("Focus session ended", &focus.name).await;
-            }
-            for ev in outcome.events {
-                let _ = state.events_tx.send(ev);
+                platform::play_alert_sound(None);
+                state
+                    .notifier
+                    .send(NotificationRequest {
+                        title: "Focus session ended".to_string(),
+                        body: focus.name,
+                        target: NotificationTarget::FocusEnded,
+                    })
+                    .await;
             }
         }
 

@@ -11,8 +11,14 @@ path = "src/main.rs"
 [dependencies]
 chrono.workspace = true
 clap.workspace = true
+rodio = { version = "0.23", default-features = false, features = ["playback", "wav", "mp3", "vorbis", "flac"] }
 serde_json.workspace = true
 todo-core = { path = "../core" }
 todo-ipc = { path = "../ipc", features = ["async"] }
 todo-protocol = { path = "../protocol" }
 tokio.workspace = true
+uuid.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-util = "0.3"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
