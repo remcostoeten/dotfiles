@@ -9,3 +9,4 @@
 *.db-shm
 *.sock
 .DS_Store
+*.tsbuildinfo
