@@ -1,0 +1,17 @@
+[package]
+name = "todo-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "todod"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+todo-core = { path = "../core" }
+todo-protocol = { path = "../protocol" }
+tokio.workspace = true

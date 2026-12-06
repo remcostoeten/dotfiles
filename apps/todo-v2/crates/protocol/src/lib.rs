@@ -1,0 +1,483 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+// ---------------------------------------------------------------------------
+// Wire envelopes (NDJSON over Unix socket / Named pipe, JSON frames over WS)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestEnvelope {
+    pub id: u64,
+    pub v: u32,
+    #[serde(flatten)]
+    pub kind: RequestKind,
+}
+
+impl RequestEnvelope {
+    pub fn command(id: u64, command: Command) -> Self {
+        Self {
+            id,
+            v: PROTOCOL_VERSION,
+            kind: RequestKind::Command { payload: command },
+        }
+    }
+
+    pub fn query(id: u64, query: Query) -> Self {
+        Self {
+            id,
+            v: PROTOCOL_VERSION,
+            kind: RequestKind::Query { payload: query },
+        }
+    }
+
+    pub fn subscribe(id: u64) -> Self {
+        Self {
+            id,
+            v: PROTOCOL_VERSION,
+            kind: RequestKind::Subscribe,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RequestKind {
+    Command { payload: Command },
+    Query { payload: Query },
+    Subscribe,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ServerMessage {
+    Response(ResponseEnvelope),
+    Event { payload: Event },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResponseEnvelope {
+    pub id: u64,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<ResponsePayload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<ProtocolError>,
+}
+
+impl ResponseEnvelope {
+    pub fn ok(id: u64, result: ResponsePayload) -> Self {
+        Self {
+            id,
+            ok: true,
+            result: Some(result),
+            error: None,
+        }
+    }
+
+    pub fn err(id: u64, code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            id,
+            ok: false,
+            result: None,
+            error: Some(ProtocolError {
+                code: code.into(),
+                message: message.into(),
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data", rename_all = "snake_case")]
+pub enum ResponsePayload {
+    Command(CommandResult),
+    Query(QueryResult),
+    Subscribed { summary: StatusSummary },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProtocolError {
+    pub code: String,
+    pub message: String,
+}
+
+// ---------------------------------------------------------------------------
+// Domain references & enums
+// ---------------------------------------------------------------------------
+
+/// Human-friendly CLI ref (#4 / 4) or stable machine UUIDv7.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum EntityRef {
+    ShortId(i64),
+    Uuid(Uuid),
+}
+
+impl EntityRef {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        let trimmed = raw.trim().trim_start_matches('#');
+        if let Ok(short) = trimmed.parse::<i64>() {
+            return Ok(Self::ShortId(short));
+        }
+        if let Ok(uuid) = Uuid::parse_str(trimmed) {
+            return Ok(Self::Uuid(uuid));
+        }
+        Err(format!("invalid reference '{raw}': expected numeric ID or UUID"))
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Priority {
+    #[default]
+    None,
+    Low,
+    Medium,
+    High,
+}
+
+impl Priority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "none" | "" => Ok(Self::None),
+            "low" | "l" => Ok(Self::Low),
+            "medium" | "med" | "m" => Ok(Self::Medium),
+            "high" | "h" => Ok(Self::High),
+            other => Err(format!("unknown priority '{other}' (expected none|low|medium|high)")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lane {
+    #[default]
+    Now,
+    Later,
+}
+
+impl Lane {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Now => "now",
+            Self::Later => "later",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "now" => Ok(Self::Now),
+            "later" => Ok(Self::Later),
+            other => Err(format!("unknown lane '{other}' (expected now|later)")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Pending,
+    Completed,
+    Removed,
+}
+
+impl TaskStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Completed => "completed",
+            Self::Removed => "removed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlarmKind {
+    Timer,
+    Alarm,
+    Reminder,
+}
+
+impl AlarmKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Timer => "timer",
+            Self::Alarm => "alarm",
+            Self::Reminder => "reminder",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlarmStatus {
+    Armed,
+    Paused,
+    Ringing,
+    Dismissed,
+}
+
+impl AlarmStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Armed => "armed",
+            Self::Paused => "paused",
+            Self::Ringing => "ringing",
+            Self::Dismissed => "dismissed",
+        }
+    }
+}
+
+/// Cross-platform shell hook executed by `todod` when an alarm or reminder fires.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookSpec {
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Commands (Mutations)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", content = "args", rename_all = "snake_case")]
+pub enum Command {
+    TaskCreate {
+        text: String,
+        #[serde(default)]
+        parent: Option<EntityRef>,
+        #[serde(default)]
+        is_epic: bool,
+        #[serde(default)]
+        priority: Priority,
+        #[serde(default)]
+        due: Option<String>,
+        #[serde(default)]
+        board: Option<String>,
+        #[serde(default)]
+        lane: Lane,
+        #[serde(default)]
+        off_board: bool,
+        #[serde(default)]
+        sound: Option<String>,
+        #[serde(default)]
+        on_fire: Option<HookSpec>,
+    },
+    TaskComplete {
+        id: EntityRef,
+    },
+    TaskDelete {
+        id: EntityRef,
+    },
+    TaskEdit {
+        id: EntityRef,
+        text: String,
+    },
+    TaskSnooze {
+        id: EntityRef,
+        until: String,
+    },
+    BoardCreate {
+        name: String,
+        #[serde(default)]
+        activate: bool,
+    },
+    BoardUse {
+        name: Option<String>,
+    },
+    FocusStart {
+        duration: String,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    FocusStop,
+    TimerStart {
+        duration: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        sound: Option<String>,
+        #[serde(default)]
+        on_fire: Option<HookSpec>,
+    },
+    AlarmCreate {
+        at: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        sound: Option<String>,
+        #[serde(default)]
+        on_fire: Option<HookSpec>,
+    },
+    AlarmAction {
+        id: EntityRef,
+        action: AlarmActionKind,
+    },
+    Undo,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AlarmActionKind {
+    Dismiss,
+    Snooze { duration: String },
+    Pause,
+    Resume,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", content = "data", rename_all = "snake_case")]
+pub enum CommandResult {
+    TaskCreated { task: TaskView, seq: u64 },
+    TaskUpdated { task: TaskView, seq: u64 },
+    TaskDeleted { id: Uuid, short_id: i64, seq: u64 },
+    BoardUpdated { board: Option<BoardView>, seq: u64 },
+    FocusUpdated { focus: Option<FocusView>, seq: u64 },
+    AlarmUpdated { alarm: AlarmView, seq: u64 },
+    Undone { description: String, seq: u64 },
+}
+
+// ---------------------------------------------------------------------------
+// Queries (Read-only projections)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", content = "args", rename_all = "snake_case")]
+pub enum Query {
+    Ping,
+    StatusSummary,
+    TaskList {
+        #[serde(default)]
+        include_completed: bool,
+        #[serde(default)]
+        board: Option<String>,
+        #[serde(default)]
+        all_boards: bool,
+    },
+    BoardList,
+    AlarmsList {
+        #[serde(default)]
+        include_dismissed: bool,
+    },
+    DaemonInfo,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", content = "data", rename_all = "snake_case")]
+pub enum QueryResult {
+    Pong { protocol_version: u32 },
+    StatusSummary(StatusSummary),
+    TaskList { tasks: Vec<TaskView>, active_board: Option<String> },
+    BoardList { boards: Vec<BoardView> },
+    AlarmsList { alarms: Vec<AlarmView> },
+    DaemonInfo(DaemonInfo),
+}
+
+// ---------------------------------------------------------------------------
+// Events (Live Pub/Sub stream from todod)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "event", content = "data", rename_all = "snake_case")]
+pub enum Event {
+    StateChanged { seq: u64, summary: StatusSummary },
+    AlarmRinging { alarm: AlarmView },
+    FocusEnded { focus: FocusView },
+}
+
+// ---------------------------------------------------------------------------
+// Shared Views / Projections
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskView {
+    pub id: Uuid,
+    pub short_id: i64,
+    pub parent_id: Option<Uuid>,
+    pub text: String,
+    pub is_epic: bool,
+    pub priority: Priority,
+    pub status: TaskStatus,
+    pub due_at: Option<DateTime<Utc>>,
+    pub board: Option<String>,
+    pub lane: Lane,
+    pub created_at: DateTime<Utc>,
+    pub completed_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskCompact {
+    pub id: Uuid,
+    pub short_id: i64,
+    pub text: String,
+    pub priority: Priority,
+    pub due_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BoardView {
+    pub id: Uuid,
+    pub name: String,
+    pub is_active: bool,
+    pub pending_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FocusView {
+    pub id: Uuid,
+    pub name: String,
+    pub started_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlarmView {
+    pub id: Uuid,
+    pub short_id: i64,
+    pub kind: AlarmKind,
+    pub task_id: Option<Uuid>,
+    pub label: String,
+    pub fires_at: Option<DateTime<Utc>>,
+    pub remaining_ms: Option<i64>,
+    pub status: AlarmStatus,
+    pub sound: Option<String>,
+    pub on_fire: Option<HookSpec>,
+}
+
+/// Shared projection consumed identically by CLI, Tray, Waybar, Web, and Tauri GUI.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StatusSummary {
+    pub seq: u64,
+    pub active_board: Option<String>,
+    pub active_focus: Option<FocusView>,
+    pub next_alarm: Option<AlarmView>,
+    pub ringing_alarms: Vec<AlarmView>,
+    pub overdue_count: u32,
+    pub pending_count: u32,
+    pub now_tasks: Vec<TaskCompact>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DaemonInfo {
+    pub protocol_version: u32,
+    pub pid: u32,
+    pub db_path: String,
+    pub socket_path: String,
+    pub uptime_secs: u64,
+    pub seq: u64,
+    pub next_wakeup_at: Option<DateTime<Utc>>,
+}
