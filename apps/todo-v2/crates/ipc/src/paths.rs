@@ -34,10 +34,10 @@ impl fmt::Display for IpcEndpoint {
 /// OS-agnostic persistent data directory (`todo.db` lives here).
 /// Always overridable via `TODO_V2_DATA_DIR`.
 pub fn data_dir() -> PathBuf {
-    if let Ok(custom) = std::env::var("TODO_V2_DATA_DIR") {
-        if !custom.trim().is_empty() {
-            return PathBuf::from(custom);
-        }
+    if let Ok(custom) = std::env::var("TODO_V2_DATA_DIR")
+        && !custom.trim().is_empty()
+    {
+        return PathBuf::from(custom);
     }
 
     #[cfg(target_os = "macos")]
@@ -52,27 +52,27 @@ pub fn data_dir() -> PathBuf {
 
     #[cfg(target_os = "windows")]
     {
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            if !appdata.is_empty() {
-                return PathBuf::from(appdata).join("todo-v2");
-            }
+        if let Ok(appdata) = std::env::var("APPDATA")
+            && !appdata.is_empty()
+        {
+            return PathBuf::from(appdata).join("todo-v2");
         }
-        if let Ok(profile) = std::env::var("USERPROFILE") {
-            if !profile.is_empty() {
-                return PathBuf::from(profile)
-                    .join("AppData")
-                    .join("Roaming")
-                    .join("todo-v2");
-            }
+        if let Ok(profile) = std::env::var("USERPROFILE")
+            && !profile.is_empty()
+        {
+            return PathBuf::from(profile)
+                .join("AppData")
+                .join("Roaming")
+                .join("todo-v2");
         }
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-            if !xdg.is_empty() {
-                return PathBuf::from(xdg).join("todo-v2");
-            }
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+            && !xdg.is_empty()
+        {
+            return PathBuf::from(xdg).join("todo-v2");
         }
         if let Ok(home) = std::env::var("HOME") {
             return PathBuf::from(home)
@@ -92,10 +92,10 @@ pub fn db_path() -> PathBuf {
 /// OS-agnostic default IPC endpoint.
 /// Always overridable via `TODO_V2_SOCKET`.
 pub fn default_endpoint() -> IpcEndpoint {
-    if let Ok(custom) = std::env::var("TODO_V2_SOCKET") {
-        if !custom.trim().is_empty() {
-            return IpcEndpoint::from_raw(custom);
-        }
+    if let Ok(custom) = std::env::var("TODO_V2_SOCKET")
+        && !custom.trim().is_empty()
+    {
+        return IpcEndpoint::from_raw(custom);
     }
 
     #[cfg(windows)]
@@ -105,11 +105,11 @@ pub fn default_endpoint() -> IpcEndpoint {
 
     #[cfg(not(windows))]
     {
-        if let Ok(runtime) = std::env::var("XDG_RUNTIME_DIR") {
-            if !runtime.is_empty() {
-                let p = PathBuf::from(runtime).join("todo-v2").join("todod.sock");
-                return IpcEndpoint::from_path(p);
-            }
+        if let Ok(runtime) = std::env::var("XDG_RUNTIME_DIR")
+            && !runtime.is_empty()
+        {
+            let p = PathBuf::from(runtime).join("todo-v2").join("todod.sock");
+            return IpcEndpoint::from_path(p);
         }
 
         let p = std::env::temp_dir()

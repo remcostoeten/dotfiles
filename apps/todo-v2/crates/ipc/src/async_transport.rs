@@ -98,6 +98,8 @@ pub struct AsyncIpcListener {
     endpoint: IpcEndpoint,
     #[cfg(unix)]
     listener: UnixListener,
+    #[cfg(unix)]
+    owns_socket_file: bool,
     #[cfg(windows)]
     next_server: NamedPipeServer,
 }
@@ -106,6 +108,18 @@ impl AsyncIpcListener {
     pub async fn bind(endpoint: IpcEndpoint) -> io::Result<Self> {
         #[cfg(unix)]
         {
+            // Support init-system socket activation (e.g. systemd `todod.socket`, launchd)
+            // when `LISTEN_FDS >= 1` and `LISTEN_PID == current pid`.
+            if let Some(std_listener) = take_inherited_unix_listener()? {
+                std_listener.set_nonblocking(true)?;
+                let listener = UnixListener::from_std(std_listener)?;
+                return Ok(Self {
+                    endpoint,
+                    listener,
+                    owns_socket_file: false,
+                });
+            }
+
             use std::os::unix::fs::PermissionsExt;
 
             let path = endpoint.as_path();
@@ -126,7 +140,11 @@ impl AsyncIpcListener {
 
             let listener = UnixListener::bind(path)?;
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-            Ok(Self { endpoint, listener })
+            Ok(Self {
+                endpoint,
+                listener,
+                owns_socket_file: true,
+            })
         }
 
         #[cfg(windows)]
@@ -181,9 +199,34 @@ impl AsyncIpcListener {
 }
 
 #[cfg(unix)]
+fn take_inherited_unix_listener() -> io::Result<Option<std::os::unix::net::UnixListener>> {
+    use std::os::unix::io::FromRawFd;
+
+    let Ok(pid_str) = std::env::var("LISTEN_PID") else {
+        return Ok(None);
+    };
+    let Ok(fds_str) = std::env::var("LISTEN_FDS") else {
+        return Ok(None);
+    };
+
+    let pid: u32 = pid_str.trim().parse().unwrap_or(0);
+    let fds: u32 = fds_str.trim().parse().unwrap_or(0);
+    if pid != std::process::id() || fds < 1 {
+        return Ok(None);
+    }
+
+    // SD_LISTEN_FDS_START is always fd 3 per the sd_listen_fds protocol.
+    // Safety: init system passed fd 3 specifically to this process (verified by LISTEN_PID).
+    let listener = unsafe { std::os::unix::net::UnixListener::from_raw_fd(3) };
+    Ok(Some(listener))
+}
+
+#[cfg(unix)]
 impl Drop for AsyncIpcListener {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(self.endpoint.as_path());
+        if self.owns_socket_file {
+            let _ = std::fs::remove_file(self.endpoint.as_path());
+        }
     }
 }
 

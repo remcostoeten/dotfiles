@@ -1,3 +1,5 @@
+mod service;
+
 use chrono::{DateTime, Local, Utc};
 use clap::{Parser, Subcommand};
 use todo_ipc::{IpcEndpoint, SyncClient as Client};
@@ -168,8 +170,47 @@ enum CliCommand {
         stream: bool,
     },
 
-    /// Inspect daemon health, paths, and next scheduled wakeup
+    /// Manage background daemon & tray services (OS- and init-system agnostic)
+    Daemon {
+        #[command(subcommand)]
+        action: Option<DaemonCmd>,
+    },
+
+    /// Inspect daemon health, service installation, paths, and platform capabilities
     Doctor,
+}
+
+#[derive(Debug, Subcommand)]
+enum DaemonCmd {
+    /// Install & enable user background service (and optional graphical tray autostart)
+    Install {
+        /// Also install the graphical system tray service / autostart entry
+        #[arg(long)]
+        with_tray: bool,
+        /// Print generated service files without writing or enabling them
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Disable and remove installed user services
+    Uninstall {
+        /// Also remove the graphical system tray service / autostart entry
+        #[arg(long)]
+        with_tray: bool,
+    },
+    /// Start todod (and optionally todo-tray)
+    Start {
+        /// Also start todo-tray
+        #[arg(long)]
+        with_tray: bool,
+    },
+    /// Stop todod (and optionally todo-tray)
+    Stop {
+        /// Also stop todo-tray
+        #[arg(long)]
+        with_tray: bool,
+    },
+    /// Show service installation & runtime status
+    Status,
 }
 
 #[derive(Debug, Subcommand)]
@@ -212,24 +253,79 @@ fn run() -> Result<(), String> {
     };
 
     match command {
+        CliCommand::Daemon { action } => match action.unwrap_or(DaemonCmd::Status) {
+            DaemonCmd::Install { with_tray, dry_run } => service::install(with_tray, dry_run),
+            DaemonCmd::Uninstall { with_tray } => service::uninstall(with_tray),
+            DaemonCmd::Start { with_tray } => service::start(&sock, with_tray),
+            DaemonCmd::Stop { with_tray } => service::stop(&sock, with_tray),
+            DaemonCmd::Status => service::status(&sock),
+        },
+
         CliCommand::Doctor => {
-            let mut c = Client::connect_or_spawn(&sock, false)?;
-            let resp = c.send(RequestEnvelope::query(0, Query::DaemonInfo))?;
-            let QueryResult::DaemonInfo(info) = unwrap_query(resp)? else {
-                return Err("unexpected response".into());
-            };
-            println!("todod:    running (pid {})", info.pid);
-            println!("protocol: v{}", info.protocol_version);
-            println!("socket:   {}", info.socket_path);
-            println!("db:       {}", info.db_path);
-            println!("uptime:   {}s", info.uptime_secs);
-            println!("seq:      {}", info.seq);
+            let caps = service::inspect_capabilities();
+            let running = service::query_running_daemon(&sock);
+            let default_db = todo_ipc::db_path();
+
+            println!("platform: {} ({})", caps.os, caps.backend.label());
+            println!("session:  {}", caps.session_kind);
+            if let Some(dbus) = caps.dbus_session {
+                println!(
+                    "dbus:     {}",
+                    if dbus {
+                        "available (notifications & tray supported)"
+                    } else {
+                        "unavailable (headless no-op mode)"
+                    }
+                );
+            }
             println!(
-                "wakeup:   {}",
-                info.next_wakeup_at
-                    .map(fmt_local)
-                    .unwrap_or_else(|| "idle (no armed timers)".into())
+                "service:  daemon={}  tray={}",
+                if caps.service.daemon_installed {
+                    "installed"
+                } else {
+                    "not installed"
+                },
+                if caps.service.tray_installed {
+                    "installed"
+                } else {
+                    "not installed"
+                }
             );
+            println!(
+                "binaries: todod={}  todo-tray={}",
+                caps.todod_bin.display(),
+                caps.tray_bin.display()
+            );
+
+            match running {
+                Some(info) => {
+                    println!("todod:    running (pid {})", info.pid);
+                    println!("protocol: v{}", info.protocol_version);
+                    println!("ipc:      {}", info.socket_path);
+                    println!("db:       {}", info.db_path);
+                    println!("uptime:   {}s", info.uptime_secs);
+                    println!("seq:      {}", info.seq);
+                    println!(
+                        "wakeup:   {}",
+                        info.next_wakeup_at
+                            .map(fmt_local)
+                            .unwrap_or_else(|| "idle (no armed timers)".into())
+                    );
+                }
+                None => {
+                    println!("todod:    stopped");
+                    println!("ipc:      {sock}");
+                    println!(
+                        "db:       {} ({})",
+                        default_db.display(),
+                        if default_db.exists() {
+                            "exists"
+                        } else {
+                            "not initialized yet"
+                        }
+                    );
+                }
+            }
             Ok(())
         }
 
@@ -317,10 +413,10 @@ fn run() -> Result<(), String> {
                 return Err("unexpected response".into());
             };
 
-            if let Some(b) = active_board {
-                if !all_boards {
-                    println!("Board: {b}");
-                }
+            if let Some(b) = active_board
+                && !all_boards
+            {
+                println!("Board: {b}");
             }
             if tasks.is_empty() {
                 println!("No tasks.");
