@@ -1,5 +1,18 @@
 use crate::error::{CoreError, CoreResult};
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, NaiveDateTime, NaiveTime,
+    TimeZone, Utc,
+};
+
+/// Result of parsing a human time expression.
+/// - `floating_local == None`: exact UTC instant (e.g. `25m`, `in 2h`, RFC3339).
+/// - `floating_local == Some(naive)`: wall-clock local time (e.g. `15:30`, `tomorrow 9:00`)
+///   that must track DST or timezone changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParsedWhen {
+    pub utc: DateTime<Utc>,
+    pub floating_local: Option<NaiveDateTime>,
+}
 
 /// Parse a human duration like `30s`, `25m`, `1h`, `1h30m`, `3,5h`, `2d`, `1w`.
 pub fn parse_duration(raw: &str) -> CoreResult<Duration> {
@@ -64,43 +77,79 @@ pub fn parse_duration(raw: &str) -> CoreResult<Duration> {
     Ok(Duration::milliseconds(total_ms.round() as i64))
 }
 
-/// Parse a due date or alarm timestamp relative to `now_utc` (interpreted in local timezone).
-pub fn parse_when(raw: &str, now_utc: DateTime<Utc>) -> CoreResult<DateTime<Utc>> {
+/// Resolve a floating local `NaiveDateTime` into UTC using the given UTC offset in seconds.
+pub fn resolve_floating_local(naive: NaiveDateTime, offset_secs: i32) -> DateTime<Utc> {
+    let offset = FixedOffset::east_opt(offset_secs)
+        .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+    offset
+        .from_local_datetime(&naive)
+        .earliest()
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(|| DateTime::from_naive_utc_and_offset(naive, Utc))
+}
+
+/// Parse a due date or alarm timestamp relative to `now_utc` using an explicit local UTC offset.
+pub fn parse_when_with_offset(
+    raw: &str,
+    now_utc: DateTime<Utc>,
+    offset_secs: i32,
+) -> CoreResult<ParsedWhen> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(CoreError::InvalidInput("time expression cannot be empty".into()));
+        return Err(CoreError::InvalidInput(
+            "time expression cannot be empty".into(),
+        ));
     }
 
-    // 1. Full RFC3339 timestamp
+    // 1. Full RFC3339 timestamp (exact UTC instant)
     if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
-        return Ok(dt.with_timezone(&Utc));
+        return Ok(ParsedWhen {
+            utc: dt.with_timezone(&Utc),
+            floating_local: None,
+        });
     }
 
     let lower = trimmed.to_ascii_lowercase();
 
-    // 2. Relative duration: `in 25m`, `+15m`, or bare `25m` / `1h30m`
+    // 2. Relative duration: `in 25m`, `+15m`, or bare `25m` / `1h30m` (exact UTC instant)
     if let Some(rest) = lower.strip_prefix("in ") {
         let dur = parse_duration(rest)?;
-        return Ok(now_utc + dur);
+        return Ok(ParsedWhen {
+            utc: now_utc + dur,
+            floating_local: None,
+        });
     }
     if let Some(rest) = lower.strip_prefix('+') {
         let dur = parse_duration(rest)?;
-        return Ok(now_utc + dur);
+        return Ok(ParsedWhen {
+            utc: now_utc + dur,
+            floating_local: None,
+        });
     }
     if let Ok(dur) = parse_duration(&lower) {
-        return Ok(now_utc + dur);
+        return Ok(ParsedWhen {
+            utc: now_utc + dur,
+            floating_local: None,
+        });
     }
 
-    let now_local = now_utc.with_timezone(&Local);
+    let offset = FixedOffset::east_opt(offset_secs)
+        .unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+    let now_local = now_utc.with_timezone(&offset);
     let today = now_local.date_naive();
 
-    // 3. Bare clock time: `15:30`, `7:15`, `3pm`, `3:30pm`
+    // 3. Bare clock time: `15:30`, `7:15`, `3pm`, `3:30pm` (floating local time)
     if let Some(time) = parse_clock_time(&lower) {
-        let candidate = local_to_utc(today, time);
-        if candidate <= now_utc {
-            return Ok(local_to_utc(today + Duration::days(1), time));
+        let mut naive = NaiveDateTime::new(today, time);
+        let mut utc = resolve_floating_local(naive, offset_secs);
+        if utc <= now_utc {
+            naive = NaiveDateTime::new(today + Duration::days(1), time);
+            utc = resolve_floating_local(naive, offset_secs);
         }
-        return Ok(candidate);
+        return Ok(ParsedWhen {
+            utc,
+            floating_local: Some(naive),
+        });
     }
 
     // 4. Split date-part and optional time-part (`tomorrow 7:15`, `16/08/2026 15:30`, `today at 18:00`)
@@ -115,23 +164,27 @@ pub fn parse_when(raw: &str, now_utc: DateTime<Utc>) -> CoreResult<DateTime<Utc>
 
     // Single keyword
     if tokens.len() == 1 {
-        return match tokens[0] {
-            "today" => Ok(local_to_utc(today, NaiveTime::from_hms_opt(18, 0, 0).unwrap())),
-            "tonight" => Ok(local_to_utc(today, NaiveTime::from_hms_opt(20, 0, 0).unwrap())),
-            "tomorrow" => Ok(local_to_utc(
+        let naive = match tokens[0] {
+            "today" => NaiveDateTime::new(today, NaiveTime::from_hms_opt(18, 0, 0).unwrap()),
+            "tonight" => NaiveDateTime::new(today, NaiveTime::from_hms_opt(20, 0, 0).unwrap()),
+            "tomorrow" => NaiveDateTime::new(
                 today + Duration::days(1),
                 NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
-            )),
-            "yesterday" => Ok(local_to_utc(
+            ),
+            "yesterday" => NaiveDateTime::new(
                 today - Duration::days(1),
                 NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
-            )),
+            ),
             date_tok => {
                 let date = parse_calendar_date(date_tok, today.year())
                     .ok_or_else(|| CoreError::InvalidInput(format!("cannot parse time '{raw}'")))?;
-                Ok(local_to_utc(date, NaiveTime::from_hms_opt(9, 0, 0).unwrap()))
+                NaiveDateTime::new(date, NaiveTime::from_hms_opt(9, 0, 0).unwrap())
             }
         };
+        return Ok(ParsedWhen {
+            utc: resolve_floating_local(naive, offset_secs),
+            floating_local: Some(naive),
+        });
     }
 
     // Date + time (`tomorrow 15:30`, `2026-12-06 15:30`, `16/08/2026 3pm`)
@@ -144,13 +197,23 @@ pub fn parse_when(raw: &str, now_utc: DateTime<Utc>) -> CoreResult<DateTime<Utc>
         };
 
         if let (Some(d), Some(t)) = (date, parse_clock_time(tokens[1])) {
-            return Ok(local_to_utc(d, t));
+            let naive = NaiveDateTime::new(d, t);
+            return Ok(ParsedWhen {
+                utc: resolve_floating_local(naive, offset_secs),
+                floating_local: Some(naive),
+            });
         }
     }
 
     Err(CoreError::InvalidInput(format!(
         "cannot parse time '{raw}' (examples: 25m, 1h30m, 15:30, tomorrow 9:00, 16/08/2026)"
     )))
+}
+
+#[allow(dead_code)]
+pub fn parse_when(raw: &str, now_utc: DateTime<Utc>) -> CoreResult<DateTime<Utc>> {
+    let offset = now_utc.with_timezone(&Local).offset().local_minus_utc();
+    Ok(parse_when_with_offset(raw, now_utc, offset)?.utc)
 }
 
 fn parse_clock_time(s: &str) -> Option<NaiveTime> {
@@ -215,18 +278,6 @@ fn parse_calendar_date(s: &str, default_year: i32) -> Option<NaiveDate> {
     }
 }
 
-fn local_to_utc(date: NaiveDate, time: NaiveTime) -> DateTime<Utc> {
-    let naive = NaiveDateTime::new(date, time);
-    Local
-        .from_local_datetime(&naive)
-        .earliest()
-        .or_else(|| Local.from_local_datetime(&naive).latest())
-        .map(|dt| dt.with_timezone(&Utc))
-        .unwrap_or_else(|| DateTime::from_naive_utc_and_offset(naive, Utc))
-}
-
-use chrono::Datelike;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,18 +294,29 @@ mod tests {
     }
 
     #[test]
-    fn parses_relative_and_rfc3339_when() {
+    fn distinguishes_utc_instants_from_floating_local_times() {
         let now = DateTime::parse_from_rfc3339("2026-12-06T10:00:00Z")
             .unwrap()
             .with_timezone(&Utc);
-        assert_eq!(parse_when("15m", now).unwrap(), now + Duration::minutes(15));
+
+        let rel = parse_when_with_offset("15m", now, 3600).unwrap();
+        assert_eq!(rel.utc, now + Duration::minutes(15));
+        assert!(rel.floating_local.is_none());
+
+        let clock = parse_when_with_offset("15:30", now, 3600).unwrap();
         assert_eq!(
-            parse_when("in 2h", now).unwrap(),
-            now + Duration::hours(2)
+            clock.floating_local,
+            Some(
+                NaiveDate::from_ymd_opt(2026, 12, 6)
+                    .unwrap()
+                    .and_hms_opt(15, 30, 0)
+                    .unwrap()
+            )
         );
+        // 15:30 CET (+01:00) == 14:30 UTC
         assert_eq!(
-            parse_when("2026-12-07T08:00:00Z", now).unwrap(),
-            DateTime::parse_from_rfc3339("2026-12-07T08:00:00Z")
+            clock.utc,
+            DateTime::parse_from_rfc3339("2026-12-06T14:30:00Z")
                 .unwrap()
                 .with_timezone(&Utc)
         );

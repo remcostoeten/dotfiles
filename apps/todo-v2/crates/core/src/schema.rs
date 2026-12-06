@@ -98,5 +98,13 @@ pub fn configure_and_migrate(conn: &Connection) -> CoreResult<()> {
         )?;
     }
 
+    if current < 2 {
+        conn.execute_batch("ALTER TABLE alarms ADD COLUMN floating_local TEXT NULL;")?;
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (2, datetime('now'))",
+            [],
+        )?;
+    }
+
     Ok(())
 }

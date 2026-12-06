@@ -5,7 +5,7 @@ pub mod time_parse;
 
 use crate::clock::{Clock, SystemClock};
 use crate::error::{CoreError, CoreResult};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -179,8 +179,55 @@ impl Core {
         })
     }
 
-    /// Marks any due armed alarms as `ringing` and ends expired focus sessions.
+    /// Recomputes `fires_at` (and linked task `due_at`) for armed alarms that were
+    /// scheduled using a floating wall-clock local time (e.g. `08:00`, `tomorrow 9:00`).
+    /// Returns the number of alarms whose UTC trigger instant changed due to a DST or
+    /// timezone offset shift.
+    pub fn reconcile_floating_times(&mut self) -> CoreResult<usize> {
+        let now = self.clock.now_utc();
+        let now_str = now.to_rfc3339();
+        let offset_secs = self.clock.local_offset_secs();
+
+        let mut stmt = self.conn.prepare(
+            "SELECT id, task_id, fires_at, floating_local FROM alarms
+             WHERE status = 'armed' AND floating_local IS NOT NULL",
+        )?;
+        let rows: Vec<(String, Option<String>, Option<String>, String)> = stmt
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        drop(stmt);
+
+        let mut shifted = 0usize;
+        for (alarm_id, task_id, current_fires, floating_str) in rows {
+            let Some(naive) = parse_floating_local(&floating_str) else {
+                continue;
+            };
+            let resolved_utc = time_parse::resolve_floating_local(naive, offset_secs);
+            let new_fires_str = resolved_utc.to_rfc3339();
+            if current_fires.as_deref() != Some(new_fires_str.as_str()) {
+                self.conn.execute(
+                    "UPDATE alarms SET fires_at = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![&new_fires_str, &now_str, &alarm_id],
+                )?;
+                if let Some(tid) = task_id {
+                    self.conn.execute(
+                        "UPDATE tasks SET due_at = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![&new_fires_str, &now_str, &tid],
+                    )?;
+                }
+                shifted += 1;
+            }
+        }
+
+        Ok(shifted)
+    }
+
+    /// Reconciles floating local alarms, marks any due armed alarms as `ringing`,
+    /// and ends expired focus sessions.
     pub fn process_due(&mut self) -> CoreResult<DueOutcome> {
+        let shifted = self.reconcile_floating_times()?;
         let now = self.clock.now_utc();
         let now_str = now.to_rfc3339();
 
@@ -248,7 +295,7 @@ impl Core {
             });
         }
 
-        if !triggered_alarms.is_empty() || !due_focus.is_empty() {
+        if shifted > 0 || !triggered_alarms.is_empty() || !due_focus.is_empty() {
             let summary = self.status_summary()?;
             events.push(Event::StateChanged {
                 seq: summary.seq,
@@ -344,10 +391,18 @@ impl Core {
             None => None,
         };
 
-        let due_at = match due.as_deref() {
-            Some(expr) => Some(time_parse::parse_when(expr, now)?),
+        let parsed_due = match due.as_deref() {
+            Some(expr) => Some(time_parse::parse_when_with_offset(
+                expr,
+                now,
+                self.clock.local_offset_secs(),
+            )?),
             None => None,
         };
+        let due_at = parsed_due.map(|p| p.utc);
+        let floating_str = parsed_due
+            .and_then(|p| p.floating_local)
+            .map(format_floating_local);
 
         let board_id = if off_board {
             None
@@ -387,14 +442,15 @@ impl Core {
             let alarm_short = self.next_short_id("alarms")?;
             self.conn.execute(
                 "INSERT INTO alarms
-                 (id, short_id, kind, task_id, label, fires_at, status, sound, hook_cmd, hook_cwd, created_at, updated_at)
-                 VALUES (?1, ?2, 'reminder', ?3, ?4, ?5, 'armed', ?6, ?7, ?8, ?9, ?9)",
+                 (id, short_id, kind, task_id, label, fires_at, floating_local, status, sound, hook_cmd, hook_cwd, created_at, updated_at)
+                 VALUES (?1, ?2, 'reminder', ?3, ?4, ?5, ?6, 'armed', ?7, ?8, ?9, ?10, ?10)",
                 params![
                     alarm_id.to_string(),
                     alarm_short,
                     id.to_string(),
                     &text,
                     fires_at.to_rfc3339(),
+                    floating_str,
                     sound,
                     on_fire.as_ref().map(|h| h.command.as_str()),
                     on_fire.as_ref().and_then(|h| h.cwd.as_deref()),
@@ -534,9 +590,10 @@ impl Core {
         until: &str,
     ) -> CoreResult<CommandResult> {
         let id = self.resolve_task_uuid(&entity)?;
-        let new_due = time_parse::parse_when(until, now)?;
+        let parsed = time_parse::parse_when_with_offset(until, now, self.clock.local_offset_secs())?;
         let now_str = now.to_rfc3339();
-        let due_str = new_due.to_rfc3339();
+        let due_str = parsed.utc.to_rfc3339();
+        let floating_str = parsed.floating_local.map(format_floating_local);
 
         self.conn.execute(
             "UPDATE tasks SET due_at = ?1, updated_at = ?2 WHERE id = ?3",
@@ -545,9 +602,9 @@ impl Core {
 
         // Rearm existing reminder or create a new one.
         let updated = self.conn.execute(
-            "UPDATE alarms SET fires_at = ?1, status = 'armed', updated_at = ?2
-             WHERE task_id = ?3",
-            params![&due_str, &now_str, id.to_string()],
+            "UPDATE alarms SET fires_at = ?1, floating_local = ?2, status = 'armed', updated_at = ?3
+             WHERE task_id = ?4",
+            params![&due_str, &floating_str, &now_str, id.to_string()],
         )?;
 
         let task = self.get_task_by_uuid(id)?;
@@ -556,14 +613,15 @@ impl Core {
             let alarm_short = self.next_short_id("alarms")?;
             self.conn.execute(
                 "INSERT INTO alarms
-                 (id, short_id, kind, task_id, label, fires_at, status, created_at, updated_at)
-                 VALUES (?1, ?2, 'reminder', ?3, ?4, ?5, 'armed', ?6, ?6)",
+                 (id, short_id, kind, task_id, label, fires_at, floating_local, status, created_at, updated_at)
+                 VALUES (?1, ?2, 'reminder', ?3, ?4, ?5, ?6, 'armed', ?7, ?7)",
                 params![
                     alarm_id.to_string(),
                     alarm_short,
                     id.to_string(),
                     &task.text,
                     &due_str,
+                    &floating_str,
                     &now_str,
                 ],
             )?;
@@ -730,7 +788,7 @@ impl Core {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| format!("Timer ({duration_expr})"));
 
-        self.insert_alarm(now, AlarmKind::Timer, label, fires_at, sound, on_fire)
+        self.insert_alarm(now, AlarmKind::Timer, label, fires_at, None, sound, on_fire)
     }
 
     fn cmd_alarm_create(
@@ -741,38 +799,51 @@ impl Core {
         sound: Option<String>,
         on_fire: Option<HookSpec>,
     ) -> CoreResult<CommandResult> {
-        let fires_at = time_parse::parse_when(at_expr, now)?;
+        let parsed =
+            time_parse::parse_when_with_offset(at_expr, now, self.clock.local_offset_secs())?;
         let label = label
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| format!("Alarm ({at_expr})"));
 
-        self.insert_alarm(now, AlarmKind::Alarm, label, fires_at, sound, on_fire)
+        self.insert_alarm(
+            now,
+            AlarmKind::Alarm,
+            label,
+            parsed.utc,
+            parsed.floating_local,
+            sound,
+            on_fire,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn insert_alarm(
         &mut self,
         now: DateTime<Utc>,
         kind: AlarmKind,
         label: String,
         fires_at: DateTime<Utc>,
+        floating_local: Option<NaiveDateTime>,
         sound: Option<String>,
         on_fire: Option<HookSpec>,
     ) -> CoreResult<CommandResult> {
         let id = Uuid::now_v7();
         let short_id = self.next_short_id("alarms")?;
         let now_str = now.to_rfc3339();
+        let floating_str = floating_local.map(format_floating_local);
 
         self.conn.execute(
             "INSERT INTO alarms
-             (id, short_id, kind, task_id, label, fires_at, remaining_ms, status, sound, hook_cmd, hook_cwd, created_at, updated_at)
-             VALUES (?1, ?2, ?3, NULL, ?4, ?5, NULL, 'armed', ?6, ?7, ?8, ?9, ?9)",
+             (id, short_id, kind, task_id, label, fires_at, floating_local, remaining_ms, status, sound, hook_cmd, hook_cwd, created_at, updated_at)
+             VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, NULL, 'armed', ?7, ?8, ?9, ?10, ?10)",
             params![
                 id.to_string(),
                 short_id,
                 kind.as_str(),
                 &label,
                 fires_at.to_rfc3339(),
+                floating_str,
                 sound,
                 on_fire.as_ref().map(|h| h.command.as_str()),
                 on_fire.as_ref().and_then(|h| h.cwd.as_deref()),
@@ -806,7 +877,7 @@ impl Core {
                 let dur = time_parse::parse_duration(&duration)?;
                 let new_fire = now + dur;
                 self.conn.execute(
-                    "UPDATE alarms SET status = 'armed', fires_at = ?1, remaining_ms = NULL, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE alarms SET status = 'armed', fires_at = ?1, floating_local = NULL, remaining_ms = NULL, updated_at = ?2 WHERE id = ?3",
                     params![new_fire.to_rfc3339(), &now_str, id.to_string()],
                 )?;
             }
@@ -819,7 +890,7 @@ impl Core {
                     .map(|f| (f - now).num_milliseconds().max(0))
                     .unwrap_or(0);
                 self.conn.execute(
-                    "UPDATE alarms SET status = 'paused', fires_at = NULL, remaining_ms = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE alarms SET status = 'paused', fires_at = NULL, floating_local = NULL, remaining_ms = ?1, updated_at = ?2 WHERE id = ?3",
                     params![remaining, &now_str, id.to_string()],
                 )?;
             }
@@ -830,7 +901,7 @@ impl Core {
                 let rem = current.remaining_ms.unwrap_or(0).max(1_000);
                 let new_fire = now + Duration::milliseconds(rem);
                 self.conn.execute(
-                    "UPDATE alarms SET status = 'armed', fires_at = ?1, remaining_ms = NULL, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE alarms SET status = 'armed', fires_at = ?1, floating_local = NULL, remaining_ms = NULL, updated_at = ?2 WHERE id = ?3",
                     params![new_fire.to_rfc3339(), &now_str, id.to_string()],
                 )?;
             }
@@ -1291,6 +1362,14 @@ fn parse_dt(s: &str) -> CoreResult<DateTime<Utc>> {
         .map_err(|e| CoreError::InvalidInput(format!("corrupt datetime '{s}': {e}")))
 }
 
+fn format_floating_local(dt: NaiveDateTime) -> String {
+    dt.format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+fn parse_floating_local(s: &str) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1398,5 +1477,154 @@ mod tests {
         })
         .unwrap();
         assert!(core.status_summary().unwrap().next_alarm.is_none());
+    }
+
+    #[test]
+    fn missed_alarms_and_expired_focus_recover_once_after_sleep_jump() {
+        let (mut core, clock) = setup();
+
+        core.execute(Command::TaskCreate {
+            text: "Standup".into(),
+            parent: None,
+            is_epic: false,
+            priority: Priority::High,
+            due: Some("10m".into()),
+            board: None,
+            lane: Lane::Now,
+            off_board: false,
+            sound: None,
+            on_fire: None,
+        })
+        .unwrap();
+        core.execute(Command::TimerStart {
+            duration: "20m".into(),
+            label: Some("tea".into()),
+            sound: None,
+            on_fire: None,
+        })
+        .unwrap();
+        core.execute(Command::TimerStart {
+            duration: "4h".into(),
+            label: Some("future".into()),
+            sound: None,
+            on_fire: None,
+        })
+        .unwrap();
+        core.execute(Command::FocusStart {
+            duration: "25m".into(),
+            name: Some("Deep work".into()),
+        })
+        .unwrap();
+
+        // Simulate host suspend for 2 hours.
+        clock.advance(Duration::hours(2));
+
+        let due = core.process_due().unwrap();
+        assert_eq!(due.triggered_alarms.len(), 2);
+        assert_eq!(due.triggered_alarms[0].label, "Standup");
+        assert_eq!(due.triggered_alarms[1].label, "tea");
+        assert_eq!(due.ended_focus.len(), 1);
+        assert_eq!(due.ended_focus[0].name, "Deep work");
+
+        // Second pass immediately after wake must NOT produce duplicate notifications.
+        let second = core.process_due().unwrap();
+        assert!(second.triggered_alarms.is_empty());
+        assert!(second.ended_focus.is_empty());
+        assert!(second.events.is_empty());
+
+        let summary = core.status_summary().unwrap();
+        assert_eq!(summary.ringing_alarms.len(), 2);
+        assert!(summary.active_focus.is_none());
+        assert_eq!(summary.next_alarm.unwrap().label, "future");
+    }
+
+    #[test]
+    fn floating_local_alarm_tracks_dst_shift_while_utc_timer_stays_anchored() {
+        // 2026-03-29T00:00:00Z in CET (+01:00) == 01:00 local time.
+        let t0 = DateTime::parse_from_rfc3339("2026-03-29T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let clock = Arc::new(FixedClock::with_offset(t0, 3600));
+        let mut core = Core::open_in_memory(clock.clone()).unwrap();
+
+        // Wall-clock alarm at 08:00 local -> initially 07:00Z.
+        core.execute(Command::AlarmCreate {
+            at: "08:00".into(),
+            label: Some("Wake up".into()),
+            sound: None,
+            on_fire: None,
+        })
+        .unwrap();
+
+        // Task reminder at 08:00 local -> initially 07:00Z.
+        core.execute(Command::TaskCreate {
+            text: "Morning pill".into(),
+            parent: None,
+            is_epic: false,
+            priority: Priority::None,
+            due: Some("08:00".into()),
+            board: None,
+            lane: Lane::Now,
+            off_board: false,
+            sound: None,
+            on_fire: None,
+        })
+        .unwrap();
+
+        // Countdown timer for 7h -> exact UTC instant 07:00Z.
+        core.execute(Command::TimerStart {
+            duration: "7h".into(),
+            label: Some("7h timer".into()),
+            sound: None,
+            on_fire: None,
+        })
+        .unwrap();
+
+        // Spring-forward DST happens at 01:00Z: offset moves from +01:00 to +02:00 (CEST).
+        clock.advance(Duration::hours(2)); // 02:00Z (04:00 CEST)
+        clock.set_offset_secs(7200);
+
+        let due_at_02z = core.process_due().unwrap();
+        assert!(due_at_02z.triggered_alarms.is_empty());
+        // StateChanged emitted because floating alarms shifted their UTC fires_at.
+        assert_eq!(due_at_02z.events.len(), 1);
+
+        // At 06:00Z (== 08:00 CEST), both floating alarms must fire, while the 7h UTC timer must NOT.
+        clock.advance(Duration::hours(4)); // 06:00Z
+        let due_at_06z = core.process_due().unwrap();
+        let labels: Vec<&str> = due_at_06z
+            .triggered_alarms
+            .iter()
+            .map(|a| a.label.as_str())
+            .collect();
+        assert_eq!(labels.len(), 2);
+        assert!(labels.contains(&"Wake up"));
+        assert!(labels.contains(&"Morning pill"));
+
+        // Task due_at also stayed synced to 06:00Z.
+        let QueryResult::TaskList { tasks, .. } = core
+            .query(Query::TaskList {
+                include_completed: false,
+                board: None,
+                all_boards: true,
+            })
+            .unwrap()
+        else {
+            unreachable!();
+        };
+        assert_eq!(
+            tasks[0].due_at,
+            Some(
+                DateTime::parse_from_rfc3339("2026-03-29T06:00:00Z")
+                    .unwrap()
+                    .with_timezone(&Utc)
+            )
+        );
+
+        // At 07:00Z, the exact-duration 7h countdown timer finally fires.
+        clock.advance(Duration::hours(1)); // 07:00Z
+        let due_at_07z = core.process_due().unwrap();
+        assert_eq!(due_at_07z.triggered_alarms.len(), 1);
+        assert_eq!(due_at_07z.triggered_alarms[0].label, "7h timer");
     }
 }
