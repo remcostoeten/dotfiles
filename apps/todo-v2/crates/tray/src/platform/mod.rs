@@ -14,12 +14,12 @@ pub fn run(
 ) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     {
-        return rt.block_on(linux::run(state_rx, action_tx));
+        rt.block_on(linux::run(state_rx, action_tx))
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
-        return desktop::run(rt, state_rx, action_tx);
+        desktop::run(rt, state_rx, action_tx)
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]

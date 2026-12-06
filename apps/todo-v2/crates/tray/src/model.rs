@@ -10,6 +10,16 @@ pub enum TrayVisualState {
     Ringing,
 }
 
+impl TrayVisualState {
+    /// On macOS `NSStatusBar`, render monochrome template icons for calm states so AppKit
+    /// adapts automatically to light/dark menu bars & wallpaper tinting, switching to a
+    /// colored accent icon only when overdue or ringing.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn uses_template(self) -> bool {
+        matches!(self, Self::Offline | Self::Idle | Self::Active)
+    }
+}
+
 /// Live client-side state held by the tray; updated from `todod` events.
 #[derive(Debug, Clone, Default)]
 pub struct TraySnapshot {
@@ -21,6 +31,7 @@ pub struct TraySnapshot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayAction {
     SendCommand(TrayCommand),
+    OpenApp,
     Quit,
 }
 
@@ -120,6 +131,10 @@ impl TraySnapshot {
                 items: vec![
                     TrayMenuEntry::Header("todod offline (reconnecting…)".into()),
                     TrayMenuEntry::Separator,
+                    TrayMenuEntry::Action {
+                        label: "Open App".into(),
+                        action: TrayAction::OpenApp,
+                    },
                     TrayMenuEntry::Action {
                         label: "Quit Tray".into(),
                         action: TrayAction::Quit,
@@ -375,22 +390,16 @@ impl TraySnapshot {
             });
         }
 
-        // 8. Undo & Quit
+        // 8. Undo, Open App & Quit
         items.push(TrayMenuEntry::Action {
             label: "Undo last action".into(),
             action: TrayAction::SendCommand(TrayCommand::Undo),
         });
-        items.push(TrayMenuEntry::Separator);
         items.push(TrayMenuEntry::Action {
-            label: if self.connected {
-                format!("todod connected (seq {})", s.seq)
-            } else {
-                "todod reconnecting…".into()
-            },
-            action: TrayAction::Quit, // overridden as header below
+            label: "Open App".into(),
+            action: TrayAction::OpenApp,
         });
-        // Replace last status line with non-clickable header + Quit
-        items.pop();
+        items.push(TrayMenuEntry::Separator);
         items.push(TrayMenuEntry::Header(if self.connected {
             format!("todod online · seq {}", s.seq)
         } else {
@@ -410,12 +419,16 @@ impl TraySnapshot {
         }
     }
 
-    /// True if a live countdown is running and the tray should tick every second locally.
+    /// True ONLY when connected and an active focus session or armed timer countdown is visible.
+    /// When false, the tray runs at 0% CPU with zero periodic wakeups.
     pub fn has_live_countdown(&self) -> bool {
+        if !self.connected {
+            return false;
+        }
         let Some(ref s) = self.summary else {
             return false;
         };
-        s.active_focus.is_some() || s.next_alarm.is_some()
+        s.active_focus.is_some() || s.next_alarm.as_ref().is_some_and(|a| a.fires_at.is_some())
     }
 }
 

@@ -2540,6 +2540,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "clap",
+ "futures-util",
  "ksni",
  "serde_json",
  "tao",
@@ -2548,6 +2549,7 @@ dependencies = [
  "tokio",
  "tray-icon",
  "uuid",
+ "zbus",
 ]
 
 [[package]]
