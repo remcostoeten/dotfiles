@@ -1,7 +1,7 @@
 use crate::error::{CoreError, CoreResult};
 use chrono::{
     DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, NaiveDateTime, NaiveTime,
-    TimeZone, Utc,
+    TimeZone, Utc, Weekday,
 };
 
 /// Result of parsing a human time expression.
@@ -111,16 +111,34 @@ pub fn parse_when_with_offset(
 
     let lower = trimmed.to_ascii_lowercase();
 
-    // 2. Relative duration: `in 25m`, `+15m`, or bare `25m` / `1h30m` (exact UTC instant)
-    if let Some(rest) = lower.strip_prefix("in ") {
-        let dur = parse_duration(rest)?;
+    // 2. Relative duration or phrases:
+    //    `in 25m`, `in 2 weeks`, `2 days from now`, `+15m`, or bare `25m` / `1h30m`
+    if let Some(rest) = lower.strip_prefix("in ")
+        && let Ok(dur) = parse_duration_or_words(rest)
+    {
+        return Ok(ParsedWhen {
+            utc: now_utc + dur,
+            floating_local: None,
+        });
+    }
+    if let Some(rest) = lower.strip_suffix(" from now")
+        && let Ok(dur) = parse_duration_or_words(rest)
+    {
+        return Ok(ParsedWhen {
+            utc: now_utc + dur,
+            floating_local: None,
+        });
+    }
+    if let Some(rest) = lower.strip_prefix("over ")
+        && let Ok(dur) = parse_duration_or_words(rest)
+    {
         return Ok(ParsedWhen {
             utc: now_utc + dur,
             floating_local: None,
         });
     }
     if let Some(rest) = lower.strip_prefix('+') {
-        let dur = parse_duration(rest)?;
+        let dur = parse_duration_or_words(rest)?;
         return Ok(ParsedWhen {
             utc: now_utc + dur,
             floating_local: None,
@@ -152,61 +170,40 @@ pub fn parse_when_with_offset(
         });
     }
 
-    // 4. Split date-part and optional time-part (`tomorrow 7:15`, `16/08/2026 15:30`, `today at 18:00`)
-    let tokens: Vec<&str> = lower
+    // 4. Natural-language dates + optional trailing clock time:
+    //    `tomorrow 7:15`, `next fri 14:00`, `16 aug 2026 15:30`, `3 mrt 9:00`, `overmorgen`
+    let normalized = lower.replace("day after tomorrow", "overmorgen");
+    let mut tokens: Vec<&str> = normalized
         .split_whitespace()
-        .filter(|t| *t != "at" && *t != "om")
+        .filter(|t| !matches!(*t, "at" | "om" | "op" | "on"))
+        .map(|t| t.trim_matches(','))
+        .filter(|t| !t.is_empty())
         .collect();
 
     if tokens.is_empty() {
         return Err(CoreError::InvalidInput(format!("cannot parse time '{raw}'")));
     }
 
-    // Single keyword
-    if tokens.len() == 1 {
-        let naive = match tokens[0] {
-            "today" => NaiveDateTime::new(today, NaiveTime::from_hms_opt(18, 0, 0).unwrap()),
-            "tonight" => NaiveDateTime::new(today, NaiveTime::from_hms_opt(20, 0, 0).unwrap()),
-            "tomorrow" => NaiveDateTime::new(
-                today + Duration::days(1),
-                NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
-            ),
-            "yesterday" => NaiveDateTime::new(
-                today - Duration::days(1),
-                NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
-            ),
-            date_tok => {
-                let date = parse_calendar_date(date_tok, today.year())
-                    .ok_or_else(|| CoreError::InvalidInput(format!("cannot parse time '{raw}'")))?;
-                NaiveDateTime::new(date, NaiveTime::from_hms_opt(9, 0, 0).unwrap())
-            }
-        };
+    // Extract optional trailing clock time (only if more than 1 token remains or time is trailing).
+    let explicit_time = if tokens.len() >= 2 {
+        parse_clock_time(tokens[tokens.len() - 1]).inspect(|_| {
+            tokens.pop();
+        })
+    } else {
+        None
+    };
+
+    if let Some((date, default_time)) = parse_date_phrase(&tokens, today, now_local.time(), explicit_time) {
+        let time = explicit_time.unwrap_or(default_time);
+        let naive = NaiveDateTime::new(date, time);
         return Ok(ParsedWhen {
             utc: resolve_floating_local(naive, offset_secs),
             floating_local: Some(naive),
         });
     }
 
-    // Date + time (`tomorrow 15:30`, `2026-12-06 15:30`, `16/08/2026 3pm`)
-    if tokens.len() == 2 {
-        let date = match tokens[0] {
-            "today" => Some(today),
-            "tomorrow" => Some(today + Duration::days(1)),
-            "yesterday" => Some(today - Duration::days(1)),
-            other => parse_calendar_date(other, today.year()),
-        };
-
-        if let (Some(d), Some(t)) = (date, parse_clock_time(tokens[1])) {
-            let naive = NaiveDateTime::new(d, t);
-            return Ok(ParsedWhen {
-                utc: resolve_floating_local(naive, offset_secs),
-                floating_local: Some(naive),
-            });
-        }
-    }
-
     Err(CoreError::InvalidInput(format!(
-        "cannot parse time '{raw}' (examples: 25m, 1h30m, 15:30, tomorrow 9:00, 16/08/2026)"
+        "cannot parse time '{raw}' (examples: 25m, in 2 weeks, 15:30, tomorrow 9:00, next fri 14:00, 16 aug, 16/08/2026)"
     )))
 }
 
@@ -214,6 +211,166 @@ pub fn parse_when_with_offset(
 pub fn parse_when(raw: &str, now_utc: DateTime<Utc>) -> CoreResult<DateTime<Utc>> {
     let offset = now_utc.with_timezone(&Local).offset().local_minus_utc();
     Ok(parse_when_with_offset(raw, now_utc, offset)?.utc)
+}
+
+/// Parses either compact durations (`25m`, `1h30m`) or spaced natural-language durations
+/// (`2 weeks`, `3 days`, `1 hour`, `30 minuten`, `10 sec`).
+fn parse_duration_or_words(raw: &str) -> CoreResult<Duration> {
+    if let Ok(d) = parse_duration(raw) {
+        return Ok(d);
+    }
+
+    let tokens: Vec<&str> = raw.split_whitespace().collect();
+    if tokens.len() == 2 {
+        let num_str = tokens[0].replace(',', ".");
+        let value: f64 = num_str
+            .parse()
+            .map_err(|_| CoreError::InvalidInput(format!("invalid duration '{raw}'")))?;
+        if value <= 0.0 || !value.is_finite() {
+            return Err(CoreError::InvalidInput(format!(
+                "duration '{raw}' must be positive"
+            )));
+        }
+        let mult_ms = match tokens[1] {
+            "s" | "sec" | "secs" | "second" | "seconds" | "seconde" | "seconden" => 1_000.0,
+            "m" | "min" | "mins" | "minute" | "minutes" | "minuut" | "minuten" => 60_000.0,
+            "h" | "hr" | "hrs" | "hour" | "hours" | "uur" | "uren" => 3_600_000.0,
+            "d" | "day" | "days" | "dag" | "dagen" => 86_400_000.0,
+            "w" | "wk" | "wks" | "week" | "weeks" | "weken" => 604_800_000.0,
+            _ => {
+                return Err(CoreError::InvalidInput(format!(
+                    "unknown duration unit '{}' in '{raw}'",
+                    tokens[1]
+                )));
+            }
+        };
+        return Ok(Duration::milliseconds((value * mult_ms).round() as i64));
+    }
+
+    Err(CoreError::InvalidInput(format!("invalid duration '{raw}'")))
+}
+
+fn parse_date_phrase(
+    tokens: &[&str],
+    today: NaiveDate,
+    now_time: NaiveTime,
+    explicit_time: Option<NaiveTime>,
+) -> Option<(NaiveDate, NaiveTime)> {
+    let nine_am = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
+    let six_pm = NaiveTime::from_hms_opt(18, 0, 0).unwrap();
+    let eight_pm = NaiveTime::from_hms_opt(20, 0, 0).unwrap();
+
+    match tokens {
+        ["today" | "vandaag"] => Some((today, six_pm)),
+        ["tonight" | "vanavond"] => Some((today, eight_pm)),
+        ["tomorrow" | "morgen"] => Some((today + Duration::days(1), nine_am)),
+        ["overmorgen"] => Some((today + Duration::days(2), nine_am)),
+        ["yesterday" | "gisteren"] => Some((today - Duration::days(1), nine_am)),
+        [single] => {
+            if let Some(wd) = parse_weekday(single) {
+                let d = next_weekday_date(today, wd, false, now_time, explicit_time);
+                return Some((d, nine_am));
+            }
+            parse_calendar_date(single, today.year()).map(|d| (d, nine_am))
+        }
+        ["next" | "volgende", wd_tok] => {
+            let wd = parse_weekday(wd_tok)?;
+            let d = next_weekday_date(today, wd, true, now_time, explicit_time);
+            Some((d, nine_am))
+        }
+        ["this" | "deze", wd_tok] => {
+            let wd = parse_weekday(wd_tok)?;
+            let d = next_weekday_date(today, wd, false, now_time, explicit_time);
+            Some((d, nine_am))
+        }
+        // `16 aug` or `aug 16`
+        [a, b] => parse_named_month_date(a, b, None, today.year()).map(|d| (d, nine_am)),
+        // `16 aug 2026` or `aug 16 2026`
+        [a, b, y] => {
+            let year: i32 = y.parse().ok()?;
+            parse_named_month_date(a, b, Some(year), today.year()).map(|d| (d, nine_am))
+        }
+        _ => None,
+    }
+}
+
+fn next_weekday_date(
+    today: NaiveDate,
+    target: Weekday,
+    strictly_future: bool,
+    now_time: NaiveTime,
+    explicit_time: Option<NaiveTime>,
+) -> NaiveDate {
+    let cur = today.weekday().num_days_from_monday() as i64;
+    let tgt = target.num_days_from_monday() as i64;
+    let mut delta = (tgt - cur).rem_euclid(7);
+    if delta == 0 {
+        let same_day_ok = !strictly_future && explicit_time.is_some_and(|t| t > now_time);
+        if !same_day_ok {
+            delta = 7;
+        }
+    }
+    today + Duration::days(delta)
+}
+
+fn parse_weekday(s: &str) -> Option<Weekday> {
+    match s {
+        "mon" | "monday" | "ma" | "maandag" => Some(Weekday::Mon),
+        "tue" | "tues" | "tuesday" | "di" | "dinsdag" => Some(Weekday::Tue),
+        "wed" | "weds" | "wednesday" | "wo" | "woensdag" => Some(Weekday::Wed),
+        "thu" | "thur" | "thurs" | "thursday" | "do" | "donderdag" => Some(Weekday::Thu),
+        "fri" | "friday" | "vr" | "vrijdag" => Some(Weekday::Fri),
+        "sat" | "saturday" | "za" | "zaterdag" => Some(Weekday::Sat),
+        "sun" | "sunday" | "zo" | "zondag" => Some(Weekday::Sun),
+        _ => None,
+    }
+}
+
+fn parse_month_name(s: &str) -> Option<u32> {
+    match s.trim_end_matches('.') {
+        "jan" | "january" | "januari" => Some(1),
+        "feb" | "february" | "februari" => Some(2),
+        "mar" | "march" | "mrt" | "maart" => Some(3),
+        "apr" | "april" => Some(4),
+        "may" | "mei" => Some(5),
+        "jun" | "june" | "juni" => Some(6),
+        "jul" | "july" | "juli" => Some(7),
+        "aug" | "august" | "augustus" => Some(8),
+        "sep" | "sept" | "september" => Some(9),
+        "oct" | "october" | "okt" | "oktober" => Some(10),
+        "nov" | "november" => Some(11),
+        "dec" | "december" => Some(12),
+        _ => None,
+    }
+}
+
+fn parse_named_month_date(
+    a: &str,
+    b: &str,
+    explicit_year: Option<i32>,
+    default_year: i32,
+) -> Option<NaiveDate> {
+    let year = explicit_year.unwrap_or(default_year);
+    // `16 aug` (day month)
+    if let (Ok(day), Some(month)) = (parse_day_ordinal(a), parse_month_name(b)) {
+        return NaiveDate::from_ymd_opt(year, month, day);
+    }
+    // `aug 16` (month day)
+    if let (Some(month), Ok(day)) = (parse_month_name(a), parse_day_ordinal(b)) {
+        return NaiveDate::from_ymd_opt(year, month, day);
+    }
+    None
+}
+
+fn parse_day_ordinal(s: &str) -> Result<u32, std::num::ParseIntError> {
+    let trimmed = s
+        .trim_end_matches("st")
+        .trim_end_matches("nd")
+        .trim_end_matches("rd")
+        .trim_end_matches("th")
+        .trim_end_matches("de")
+        .trim_end_matches("ste");
+    trimmed.parse::<u32>()
 }
 
 fn parse_clock_time(s: &str) -> Option<NaiveTime> {
@@ -319,6 +476,51 @@ mod tests {
             DateTime::parse_from_rfc3339("2026-12-06T14:30:00Z")
                 .unwrap()
                 .with_timezone(&Utc)
+        );
+    }
+
+    #[test]
+    fn parses_natural_language_weekdays_relative_and_en_nl_months() {
+        // Sunday 2026-12-06 10:00 UTC (+00:00)
+        let now = DateTime::parse_from_rfc3339("2026-12-06T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        let in_2w = parse_when_with_offset("in 2 weeks", now, 0).unwrap();
+        assert_eq!(in_2w.utc, now + Duration::days(14));
+        assert!(in_2w.floating_local.is_none());
+
+        let from_now = parse_when_with_offset("2 days from now", now, 0).unwrap();
+        assert_eq!(from_now.utc, now + Duration::days(2));
+
+        let next_fri = parse_when_with_offset("next fri 14:00", now, 0).unwrap();
+        assert_eq!(
+            next_fri.floating_local,
+            Some(NaiveDate::from_ymd_opt(2026, 12, 11).unwrap().and_hms_opt(14, 0, 0).unwrap())
+        );
+
+        let maandag = parse_when_with_offset("maandag 08:30", now, 0).unwrap();
+        assert_eq!(
+            maandag.floating_local,
+            Some(NaiveDate::from_ymd_opt(2026, 12, 7).unwrap().and_hms_opt(8, 30, 0).unwrap())
+        );
+
+        let dutch_month = parse_when_with_offset("3 mrt 2027 09:00", now, 0).unwrap();
+        assert_eq!(
+            dutch_month.floating_local,
+            Some(NaiveDate::from_ymd_opt(2027, 3, 3).unwrap().and_hms_opt(9, 0, 0).unwrap())
+        );
+
+        let eng_month = parse_when_with_offset("aug 16 18:15", now, 0).unwrap();
+        assert_eq!(
+            eng_month.floating_local,
+            Some(NaiveDate::from_ymd_opt(2026, 8, 16).unwrap().and_hms_opt(18, 15, 0).unwrap())
+        );
+
+        let overmorgen = parse_when_with_offset("overmorgen 11:00", now, 0).unwrap();
+        assert_eq!(
+            overmorgen.floating_local,
+            Some(NaiveDate::from_ymd_opt(2026, 12, 8).unwrap().and_hms_opt(11, 0, 0).unwrap())
         );
     }
 

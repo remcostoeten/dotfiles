@@ -106,5 +106,68 @@ pub fn configure_and_migrate(conn: &Connection) -> CoreResult<()> {
         )?;
     }
 
+    if current < 3 {
+        conn.execute_batch(MIGRATION_V3)?;
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (3, datetime('now'))",
+            [],
+        )?;
+    }
+
     Ok(())
 }
+
+const MIGRATION_V3: &str = r#"
+ALTER TABLE tasks ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tasks ADD COLUMN recurrence TEXT NULL;
+ALTER TABLE tasks ADD COLUMN focus_session_id TEXT NULL;
+ALTER TABLE alarms ADD COLUMN recurrence TEXT NULL;
+ALTER TABLE focus_sessions ADD COLUMN group_epic INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE events ADD COLUMN redo_json TEXT NULL;
+
+CREATE TABLE IF NOT EXISTS board_items (
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    task_id  TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    lane     TEXT NOT NULL DEFAULT 'now',
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (board_id, task_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_board_items_board ON board_items(board_id, lane, position);
+CREATE INDEX IF NOT EXISTS idx_board_items_task  ON board_items(task_id);
+
+INSERT OR IGNORE INTO board_items (board_id, task_id, lane, position)
+SELECT board_id, id, lane, position FROM tasks WHERE board_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS config (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS typos (
+    wrong      TEXT PRIMARY KEY COLLATE NOCASE,
+    right      TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS tasks_fts USING fts5(
+    text,
+    task_id UNINDEXED
+);
+
+INSERT INTO tasks_fts(task_id, text) SELECT id, text FROM tasks;
+
+CREATE TRIGGER IF NOT EXISTS tasks_fts_ai AFTER INSERT ON tasks BEGIN
+    INSERT INTO tasks_fts(task_id, text) VALUES (new.id, new.text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS tasks_fts_ad AFTER DELETE ON tasks BEGIN
+    DELETE FROM tasks_fts WHERE task_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tasks_fts_au AFTER UPDATE OF text ON tasks BEGIN
+    DELETE FROM tasks_fts WHERE task_id = old.id;
+    INSERT INTO tasks_fts(task_id, text) VALUES (new.id, new.text);
+END;
+"#;

@@ -249,6 +249,28 @@ pub struct HookSpec {
     pub cwd: Option<String>,
 }
 
+/// Placement instruction for sibling task reordering.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "target", rename_all = "snake_case")]
+pub enum ReorderPlacement {
+    Before(EntityRef),
+    After(EntityRef),
+    Top,
+    Bottom,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfigEntry {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypoEntry {
+    pub from: String,
+    pub to: String,
+}
+
 // ---------------------------------------------------------------------------
 // Commands (Mutations)
 // ---------------------------------------------------------------------------
@@ -267,6 +289,8 @@ pub enum Command {
         #[serde(default)]
         due: Option<String>,
         #[serde(default)]
+        repeat: Option<String>,
+        #[serde(default)]
         board: Option<String>,
         #[serde(default)]
         lane: Lane,
@@ -283,6 +307,9 @@ pub enum Command {
     TaskDelete {
         id: EntityRef,
     },
+    TaskRestore {
+        id: EntityRef,
+    },
     TaskEdit {
         id: EntityRef,
         text: String,
@@ -290,6 +317,33 @@ pub enum Command {
     TaskSnooze {
         id: EntityRef,
         until: String,
+    },
+    TaskMove {
+        id: EntityRef,
+        #[serde(default)]
+        parent: Option<EntityRef>,
+        #[serde(default)]
+        clear_parent: bool,
+        #[serde(default)]
+        board: Option<String>,
+        #[serde(default)]
+        add_board: Option<String>,
+        #[serde(default)]
+        remove_board: Option<String>,
+        #[serde(default)]
+        lane: Option<Lane>,
+    },
+    TaskReorder {
+        id: EntityRef,
+        placement: ReorderPlacement,
+    },
+    TaskSetHidden {
+        id: EntityRef,
+        hidden: bool,
+    },
+    TaskSetEpic {
+        id: EntityRef,
+        is_epic: bool,
     },
     BoardCreate {
         name: String,
@@ -303,6 +357,8 @@ pub enum Command {
         duration: String,
         #[serde(default)]
         name: Option<String>,
+        #[serde(default)]
+        group_epic: bool,
     },
     FocusExtend {
         duration: String,
@@ -322,6 +378,8 @@ pub enum Command {
         #[serde(default)]
         label: Option<String>,
         #[serde(default)]
+        repeat: Option<String>,
+        #[serde(default)]
         sound: Option<String>,
         #[serde(default)]
         on_fire: Option<HookSpec>,
@@ -331,6 +389,18 @@ pub enum Command {
         action: AlarmActionKind,
     },
     Undo,
+    Redo,
+    ConfigSet {
+        key: String,
+        value: Option<String>,
+    },
+    TypoSet {
+        from: String,
+        to: String,
+    },
+    TypoRemove {
+        from: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -352,6 +422,9 @@ pub enum CommandResult {
     FocusUpdated { focus: Option<FocusView>, seq: u64 },
     AlarmUpdated { alarm: AlarmView, seq: u64 },
     Undone { description: String, seq: u64 },
+    Redone { description: String, seq: u64 },
+    ConfigUpdated { key: String, value: Option<String>, seq: u64 },
+    TypoUpdated { seq: u64 },
 }
 
 // ---------------------------------------------------------------------------
@@ -367,18 +440,44 @@ pub enum Query {
         #[serde(default)]
         include_completed: bool,
         #[serde(default)]
+        include_hidden: bool,
+        #[serde(default)]
         board: Option<String>,
         #[serde(default)]
         all_boards: bool,
+    },
+    TaskSearch {
+        query: String,
+        #[serde(default)]
+        include_archive: bool,
+        #[serde(default)]
+        overdue: bool,
+        #[serde(default)]
+        upcoming: bool,
+    },
+    ArchiveList {
+        #[serde(default)]
+        done: bool,
+        #[serde(default)]
+        removed: bool,
+        #[serde(default)]
+        since: Option<String>,
+        #[serde(default)]
+        until: Option<String>,
+        #[serde(default)]
+        limit: Option<u32>,
     },
     BoardList,
     AlarmsList {
         #[serde(default)]
         include_dismissed: bool,
     },
+    ConfigList,
+    TypoList,
     DaemonInfo,
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", content = "data", rename_all = "snake_case")]
 pub enum QueryResult {
@@ -387,6 +486,8 @@ pub enum QueryResult {
     TaskList { tasks: Vec<TaskView>, active_board: Option<String> },
     BoardList { boards: Vec<BoardView> },
     AlarmsList { alarms: Vec<AlarmView> },
+    ConfigList { entries: Vec<ConfigEntry> },
+    TypoList { entries: Vec<TypoEntry> },
     DaemonInfo(DaemonInfo),
 }
 
@@ -394,6 +495,7 @@ pub enum QueryResult {
 // Events (Live Pub/Sub stream from todod)
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum Event {
@@ -417,7 +519,19 @@ pub struct TaskView {
     pub status: TaskStatus,
     pub due_at: Option<DateTime<Utc>>,
     pub board: Option<String>,
+    #[serde(default)]
+    pub boards: Vec<String>,
     pub lane: Lane,
+    #[serde(default)]
+    pub position: i64,
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub children_done: u32,
+    #[serde(default)]
+    pub children_total: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence: Option<String>,
     pub created_at: DateTime<Utc>,
     pub completed_at: Option<DateTime<Utc>>,
 }
@@ -458,6 +572,8 @@ pub struct AlarmView {
     pub remaining_ms: Option<i64>,
     pub status: AlarmStatus,
     pub sound: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence: Option<String>,
     pub on_fire: Option<HookSpec>,
 }
 

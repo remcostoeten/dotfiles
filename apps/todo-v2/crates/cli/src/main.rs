@@ -373,6 +373,7 @@ fn run() -> Result<(), String> {
                 is_epic: epic,
                 priority: Priority::parse(&priority)?,
                 due,
+                repeat: None,
                 board,
                 lane: if later { Lane::Later } else { Lane::Now },
                 off_board,
@@ -401,6 +402,7 @@ fn run() -> Result<(), String> {
                 0,
                 Query::TaskList {
                     include_completed: all,
+                    include_hidden: false,
                     board,
                     all_boards,
                 },
@@ -597,6 +599,7 @@ fn run() -> Result<(), String> {
                     } else {
                         Some(name.join(" "))
                     },
+                    group_epic: false,
                 },
             ))?;
             let CommandResult::FocusUpdated { focus, .. } = unwrap_command(resp)? else {
@@ -658,6 +661,7 @@ fn run() -> Result<(), String> {
                     } else {
                         Some(label.join(" "))
                     },
+                    repeat: None,
                     sound,
                     on_fire: build_hook(run, cwd)?,
                 },

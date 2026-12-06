@@ -68,6 +68,7 @@ impl TrayCommand {
             Self::FocusStart { duration, name } => Command::FocusStart {
                 duration,
                 name: Some(name),
+                group_epic: false,
             },
             Self::FocusExtend { duration } => Command::FocusExtend { duration },
             Self::FocusStop => Command::FocusStop,
