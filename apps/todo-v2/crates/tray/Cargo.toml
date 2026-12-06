@@ -1,0 +1,31 @@
+[package]
+name = "todo-tray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "todo-tray"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+todo-ipc = { path = "../ipc", features = ["async"] }
+todo-protocol = { path = "../protocol" }
+tokio.workspace = true
+
+# Linux: pure Rust StatusNotifierItem over D-Bus (KDE Plasma, Hyprland/Waybar, Sway, GNOME) — zero GTK!
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-util = "0.3"
+ksni = "0.3"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+# macOS Menu Bar (NSStatusBar) & Windows bottom taskbar tray (Shell_NotifyIcon)
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+tao = "0.38"
+tray-icon = { version = "0.28", default-features = false }
+
+[dev-dependencies]
+uuid = { workspace = true, features = ["v7"] }

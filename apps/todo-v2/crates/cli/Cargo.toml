@@ -1,0 +1,18 @@
+[package]
+name = "todo-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "todo"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+clap_complete = "4"
+serde_json.workspace = true
+todo-ipc = { path = "../ipc" }
+todo-protocol = { path = "../protocol" }
+uuid.workspace = true
