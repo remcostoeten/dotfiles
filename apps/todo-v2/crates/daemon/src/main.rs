@@ -1,3 +1,4 @@
+mod http;
 mod platform;
 
 use crate::platform::{NotificationManager, NotificationRequest, NotificationTarget};
@@ -22,20 +23,41 @@ struct Args {
     /// Override IPC socket / Named Pipe endpoint
     #[arg(long)]
     socket: Option<String>,
+
+    /// Opt-in HTTP + WebSocket listener address (defaults to 127.0.0.1:4193 when flag is passed without value)
+    #[arg(
+        long,
+        env = "TODO_V2_HTTP_ADDR",
+        num_args = 0..=1,
+        default_missing_value = "127.0.0.1:4193"
+    )]
+    http: Option<String>,
+
+    /// Explicit bearer token for HTTP/WS transport (defaults to auto-generated local token)
+    #[arg(long, env = "TODO_V2_HTTP_TOKEN")]
+    http_token: Option<String>,
+
+    /// Optional built static Web UI directory served on `/` in self-hosted mode
+    #[arg(long, env = "TODO_V2_STATIC_DIR")]
+    static_dir: Option<PathBuf>,
 }
 
-struct DaemonState {
-    core: Mutex<Core>,
-    events_tx: broadcast::Sender<Event>,
-    scheduler_rearm: Arc<Notify>,
-    notifier: Arc<NotificationManager>,
-    started_at: Instant,
-    db_path: PathBuf,
-    endpoint: IpcEndpoint,
+pub(crate) struct DaemonState {
+    pub(crate) core: Mutex<Core>,
+    pub(crate) events_tx: broadcast::Sender<Event>,
+    pub(crate) scheduler_rearm: Arc<Notify>,
+    pub(crate) notifier: Arc<NotificationManager>,
+    pub(crate) started_at: Instant,
+    pub(crate) db_path: PathBuf,
+    pub(crate) endpoint: IpcEndpoint,
+    pub(crate) http_url: Option<String>,
 }
 
 impl DaemonState {
-    fn execute_command(&self, cmd: Command) -> Result<CommandResult, todo_core::error::CoreError> {
+    pub(crate) fn execute_command(
+        &self,
+        cmd: Command,
+    ) -> Result<CommandResult, todo_core::error::CoreError> {
         let outcome = {
             let mut core = self.core.lock().expect("core mutex");
             core.execute(cmd)?
@@ -47,7 +69,7 @@ impl DaemonState {
         Ok(outcome.result)
     }
 
-    fn handle_request(&self, req: RequestEnvelope) -> ResponseEnvelope {
+    pub(crate) fn handle_request(&self, req: RequestEnvelope) -> ResponseEnvelope {
         if req.v != PROTOCOL_VERSION {
             return ResponseEnvelope::err(
                 req.id,
@@ -78,6 +100,7 @@ impl DaemonState {
                         pid: std::process::id(),
                         db_path: self.db_path.display().to_string(),
                         socket_path: self.endpoint.to_string(),
+                        http_url: self.http_url.clone(),
                         uptime_secs: self.started_at.elapsed().as_secs(),
                         seq,
                         next_wakeup_at,
@@ -143,6 +166,22 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Err(err) => return Err(err.into()),
     };
 
+    // Opt-in HTTP + WebSocket binding (disabled unless --http / TODO_V2_HTTP_ADDR is set).
+    let http_binding = if let Some(addr) = args.http.as_deref() {
+        let token_path = todo_ipc::http_token_path();
+        let token = http::resolve_or_create_token(args.http_token.clone(), &token_path)?;
+        let (tcp_listener, local_addr) = http::bind_http(addr).await?;
+        let url = format!("http://{local_addr}");
+        let addr_path = todo_ipc::http_addr_path();
+        if let Some(parent) = addr_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&addr_path, format!("{url}\n"));
+        Some((tcp_listener, url, token, token_path, addr_path))
+    } else {
+        None
+    };
+
     let core = Core::open(&db_path)?;
     let (events_tx, _) = broadcast::channel::<Event>(128);
     let (action_tx, mut action_rx) = mpsc::unbounded_channel::<Command>();
@@ -156,6 +195,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         started_at: Instant::now(),
         db_path: db_path.clone(),
         endpoint: listener.endpoint().clone(),
+        http_url: http_binding.as_ref().map(|(_, url, _, _, _)| url.clone()),
     });
 
     // Apply interactive desktop notification button clicks directly to core state.
@@ -176,6 +216,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(async move {
         scheduler_loop(sched_state).await;
     });
+
+    let mut http_addr_cleanup: Option<PathBuf> = None;
+    if let Some((tcp_listener, url, token, token_path, addr_path)) = http_binding {
+        let router = http::build_router(Arc::clone(&state), token, args.static_dir.clone());
+        eprintln!(
+            "[todod] http/ws listening on {url} (token: {})",
+            token_path.display()
+        );
+        http_addr_cleanup = Some(addr_path);
+        tokio::spawn(async move {
+            if let Err(err) = axum::serve(tcp_listener, router).await {
+                eprintln!("[todod] http server error: {err}");
+            }
+        });
+    }
 
     eprintln!(
         "[todod] listening on {} (db: {})",
@@ -206,6 +261,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 break;
             }
         }
+    }
+
+    if let Some(addr_path) = http_addr_cleanup {
+        let _ = std::fs::remove_file(addr_path);
     }
 
     Ok(())

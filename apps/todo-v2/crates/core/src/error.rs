@@ -11,6 +11,7 @@ pub enum CoreError {
     #[error("{0}")]
     Conflict(String),
 
+    #[cfg(feature = "sqlite")]
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 
@@ -24,6 +25,7 @@ impl CoreError {
             Self::InvalidInput(_) => "invalid_input",
             Self::NotFound(_) => "not_found",
             Self::Conflict(_) => "conflict",
+            #[cfg(feature = "sqlite")]
             Self::Db(_) => "db_error",
             Self::Serde(_) => "serde_error",
         }

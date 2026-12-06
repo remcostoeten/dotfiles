@@ -89,6 +89,16 @@ pub fn db_path() -> PathBuf {
     data_dir().join("todo.db")
 }
 
+/// Persisted locally generated bearer token for the opt-in HTTP/WebSocket transport.
+pub fn http_token_path() -> PathBuf {
+    data_dir().join("http.token")
+}
+
+/// Active HTTP endpoint written by `todod --http` so local clients (e.g. Tauri) can discover it.
+pub fn http_addr_path() -> PathBuf {
+    data_dir().join("http.addr")
+}
+
 /// OS-agnostic default IPC endpoint.
 /// Always overridable via `TODO_V2_SOCKET`.
 pub fn default_endpoint() -> IpcEndpoint {

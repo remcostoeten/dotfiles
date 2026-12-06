@@ -1,4 +1,6 @@
-use chrono::{DateTime, FixedOffset, Local, Utc};
+#[cfg(not(target_arch = "wasm32"))]
+use chrono::Local;
+use chrono::{DateTime, FixedOffset, Utc};
 use std::sync::{Arc, Mutex};
 
 pub trait Clock: Send + Sync {
@@ -6,10 +8,17 @@ pub trait Clock: Send + Sync {
 
     /// Local UTC offset in seconds (e.g. +3600 for CET, +7200 for CEST).
     fn local_offset_secs(&self) -> i32 {
-        self.now_utc()
-            .with_timezone(&Local)
-            .offset()
-            .local_minus_utc()
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.now_utc()
+                .with_timezone(&Local)
+                .offset()
+                .local_minus_utc()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            0
+        }
     }
 
     fn fixed_offset(&self) -> FixedOffset {

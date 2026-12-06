@@ -9,16 +9,22 @@ name = "todod"
 path = "src/main.rs"
 
 [dependencies]
+axum = { version = "0.8", features = ["ws"] }
 chrono.workspace = true
-clap.workspace = true
+clap = { workspace = true, features = ["env"] }
+futures-util = "0.3"
 rodio = { version = "0.23", default-features = false, features = ["playback", "wav", "mp3", "vorbis", "flac"] }
+serde.workspace = true
 serde_json.workspace = true
 todo-core = { path = "../core" }
 todo-ipc = { path = "../ipc", features = ["async"] }
 todo-protocol = { path = "../protocol" }
 tokio.workspace = true
-uuid.workspace = true
+tower-http = { version = "0.6", features = ["cors", "fs"] }
+uuid = { workspace = true, features = ["v4"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-futures-util = "0.3"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"

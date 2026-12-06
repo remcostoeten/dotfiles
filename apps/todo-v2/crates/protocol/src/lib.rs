@@ -9,7 +9,9 @@ pub const PROTOCOL_VERSION: u32 = 1;
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RequestEnvelope {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: u64,
     pub v: u32,
     #[serde(flatten)]
@@ -43,6 +45,7 @@ impl RequestEnvelope {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RequestKind {
     Command { payload: Command },
@@ -51,6 +54,7 @@ pub enum RequestKind {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ServerMessage {
     Response(ResponseEnvelope),
@@ -58,12 +62,16 @@ pub enum ServerMessage {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ResponseEnvelope {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub id: u64,
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub result: Option<ResponsePayload>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub error: Option<ProtocolError>,
 }
 
@@ -91,6 +99,7 @@ impl ResponseEnvelope {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum ResponsePayload {
     Command(CommandResult),
@@ -99,6 +108,7 @@ pub enum ResponsePayload {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ProtocolError {
     pub code: String,
     pub message: String,
@@ -110,9 +120,10 @@ pub struct ProtocolError {
 
 /// Human-friendly CLI ref (#4 / 4) or stable machine UUIDv7.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(untagged)]
 pub enum EntityRef {
-    ShortId(i64),
+    ShortId(#[cfg_attr(feature = "ts", ts(type = "number"))] i64),
     Uuid(Uuid),
 }
 
@@ -130,6 +141,7 @@ impl EntityRef {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Priority {
     #[default]
@@ -161,6 +173,7 @@ impl Priority {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Lane {
     #[default]
@@ -186,6 +199,7 @@ impl Lane {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
     Pending,
@@ -204,6 +218,7 @@ impl TaskStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum AlarmKind {
     Timer,
@@ -222,6 +237,7 @@ impl AlarmKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum AlarmStatus {
     Armed,
@@ -243,14 +259,17 @@ impl AlarmStatus {
 
 /// Cross-platform shell hook executed by `todod` when an alarm or reminder fires.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct HookSpec {
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub cwd: Option<String>,
 }
 
 /// Placement instruction for sibling task reordering.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "kind", content = "target", rename_all = "snake_case")]
 pub enum ReorderPlacement {
     Before(EntityRef),
@@ -260,12 +279,14 @@ pub enum ReorderPlacement {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ConfigEntry {
     pub key: String,
     pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct TypoEntry {
     pub from: String,
     pub to: String,
@@ -276,29 +297,36 @@ pub struct TypoEntry {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
 pub enum Command {
     TaskCreate {
         text: String,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         parent: Option<EntityRef>,
         #[serde(default)]
         is_epic: bool,
         #[serde(default)]
         priority: Priority,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         due: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         repeat: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         board: Option<String>,
         #[serde(default)]
         lane: Lane,
         #[serde(default)]
         off_board: bool,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         sound: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         on_fire: Option<HookSpec>,
     },
     TaskComplete {
@@ -321,16 +349,21 @@ pub enum Command {
     TaskMove {
         id: EntityRef,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         parent: Option<EntityRef>,
         #[serde(default)]
         clear_parent: bool,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         board: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         add_board: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         remove_board: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         lane: Option<Lane>,
     },
     TaskReorder {
@@ -356,6 +389,7 @@ pub enum Command {
     FocusStart {
         duration: String,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         name: Option<String>,
         #[serde(default)]
         group_epic: bool,
@@ -367,21 +401,28 @@ pub enum Command {
     TimerStart {
         duration: String,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         label: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         sound: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         on_fire: Option<HookSpec>,
     },
     AlarmCreate {
         at: String,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         label: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         repeat: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         sound: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         on_fire: Option<HookSpec>,
     },
     AlarmAction {
@@ -404,6 +445,7 @@ pub enum Command {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AlarmActionKind {
     Dismiss,
@@ -413,18 +455,61 @@ pub enum AlarmActionKind {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "op", content = "data", rename_all = "snake_case")]
 pub enum CommandResult {
-    TaskCreated { task: TaskView, seq: u64 },
-    TaskUpdated { task: TaskView, seq: u64 },
-    TaskDeleted { id: Uuid, short_id: i64, seq: u64 },
-    BoardUpdated { board: Option<BoardView>, seq: u64 },
-    FocusUpdated { focus: Option<FocusView>, seq: u64 },
-    AlarmUpdated { alarm: AlarmView, seq: u64 },
-    Undone { description: String, seq: u64 },
-    Redone { description: String, seq: u64 },
-    ConfigUpdated { key: String, value: Option<String>, seq: u64 },
-    TypoUpdated { seq: u64 },
+    TaskCreated {
+        task: TaskView,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    TaskUpdated {
+        task: TaskView,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    TaskDeleted {
+        id: Uuid,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        short_id: i64,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    BoardUpdated {
+        board: Option<BoardView>,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    FocusUpdated {
+        focus: Option<FocusView>,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    AlarmUpdated {
+        alarm: AlarmView,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    Undone {
+        description: String,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    Redone {
+        description: String,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    ConfigUpdated {
+        key: String,
+        value: Option<String>,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
+    TypoUpdated {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+    },
 }
 
 // ---------------------------------------------------------------------------
@@ -432,6 +517,7 @@ pub enum CommandResult {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
 pub enum Query {
     Ping,
@@ -442,6 +528,7 @@ pub enum Query {
         #[serde(default)]
         include_hidden: bool,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         board: Option<String>,
         #[serde(default)]
         all_boards: bool,
@@ -461,10 +548,13 @@ pub enum Query {
         #[serde(default)]
         removed: bool,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         since: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         until: Option<String>,
         #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional))]
         limit: Option<u32>,
     },
     BoardList,
@@ -479,15 +569,29 @@ pub enum Query {
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "op", content = "data", rename_all = "snake_case")]
 pub enum QueryResult {
-    Pong { protocol_version: u32 },
+    Pong {
+        protocol_version: u32,
+    },
     StatusSummary(StatusSummary),
-    TaskList { tasks: Vec<TaskView>, active_board: Option<String> },
-    BoardList { boards: Vec<BoardView> },
-    AlarmsList { alarms: Vec<AlarmView> },
-    ConfigList { entries: Vec<ConfigEntry> },
-    TypoList { entries: Vec<TypoEntry> },
+    TaskList {
+        tasks: Vec<TaskView>,
+        active_board: Option<String>,
+    },
+    BoardList {
+        boards: Vec<BoardView>,
+    },
+    AlarmsList {
+        alarms: Vec<AlarmView>,
+    },
+    ConfigList {
+        entries: Vec<ConfigEntry>,
+    },
+    TypoList {
+        entries: Vec<TypoEntry>,
+    },
     DaemonInfo(DaemonInfo),
 }
 
@@ -497,11 +601,20 @@ pub enum QueryResult {
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum Event {
-    StateChanged { seq: u64, summary: StatusSummary },
-    AlarmRinging { alarm: AlarmView },
-    FocusEnded { focus: FocusView },
+    StateChanged {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: u64,
+        summary: StatusSummary,
+    },
+    AlarmRinging {
+        alarm: AlarmView,
+    },
+    FocusEnded {
+        focus: FocusView,
+    },
 }
 
 // ---------------------------------------------------------------------------
@@ -509,8 +622,10 @@ pub enum Event {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct TaskView {
     pub id: Uuid,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub short_id: i64,
     pub parent_id: Option<Uuid>,
     pub text: String,
@@ -523,6 +638,7 @@ pub struct TaskView {
     pub boards: Vec<String>,
     pub lane: Lane,
     #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub position: i64,
     #[serde(default)]
     pub hidden: bool,
@@ -531,14 +647,17 @@ pub struct TaskView {
     #[serde(default)]
     pub children_total: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub recurrence: Option<String>,
     pub created_at: DateTime<Utc>,
     pub completed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct TaskCompact {
     pub id: Uuid,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub short_id: i64,
     pub text: String,
     pub priority: Priority,
@@ -546,6 +665,7 @@ pub struct TaskCompact {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct BoardView {
     pub id: Uuid,
     pub name: String,
@@ -554,6 +674,7 @@ pub struct BoardView {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct FocusView {
     pub id: Uuid,
     pub name: String,
@@ -562,24 +683,30 @@ pub struct FocusView {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct AlarmView {
     pub id: Uuid,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub short_id: i64,
     pub kind: AlarmKind,
     pub task_id: Option<Uuid>,
     pub label: String,
     pub fires_at: Option<DateTime<Utc>>,
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub remaining_ms: Option<i64>,
     pub status: AlarmStatus,
     pub sound: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub recurrence: Option<String>,
     pub on_fire: Option<HookSpec>,
 }
 
 /// Shared projection consumed identically by CLI, Tray, Waybar, Web, and Tauri GUI.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct StatusSummary {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub seq: u64,
     pub active_board: Option<String>,
     #[serde(default)]
@@ -595,12 +722,88 @@ pub struct StatusSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DaemonInfo {
     pub protocol_version: u32,
     pub pid: u32,
     pub db_path: String,
     pub socket_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub http_url: Option<String>,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub uptime_secs: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub seq: u64,
     pub next_wakeup_at: Option<DateTime<Utc>>,
+}
+
+#[cfg(all(test, feature = "ts"))]
+mod ts_export {
+    use super::*;
+    use std::path::PathBuf;
+    use ts_rs::{Config, TS};
+
+    #[test]
+    fn export_typescript_bindings() {
+        let out_dir = std::env::var("TS_RS_EXPORT_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/src/generated")
+            });
+        std::fs::create_dir_all(&out_dir).expect("create generated ts dir");
+
+        let cfg = Config::from_env().with_out_dir(&out_dir);
+
+        // Export every public protocol type deterministically.
+        RequestEnvelope::export_all(&cfg).expect("export RequestEnvelope");
+        RequestKind::export_all(&cfg).expect("export RequestKind");
+        ServerMessage::export_all(&cfg).expect("export ServerMessage");
+        DaemonInfo::export_all(&cfg).expect("export DaemonInfo");
+        ConfigEntry::export_all(&cfg).expect("export ConfigEntry");
+        TypoEntry::export_all(&cfg).expect("export TypoEntry");
+
+        let exports = [
+            "AlarmActionKind",
+            "AlarmKind",
+            "AlarmStatus",
+            "AlarmView",
+            "BoardView",
+            "Command",
+            "CommandResult",
+            "ConfigEntry",
+            "DaemonInfo",
+            "EntityRef",
+            "Event",
+            "FocusView",
+            "HookSpec",
+            "Lane",
+            "Priority",
+            "ProtocolError",
+            "Query",
+            "QueryResult",
+            "ReorderPlacement",
+            "RequestEnvelope",
+            "RequestKind",
+            "ResponseEnvelope",
+            "ResponsePayload",
+            "ServerMessage",
+            "StatusSummary",
+            "TaskCompact",
+            "TaskStatus",
+            "TaskView",
+            "TypoEntry",
+        ];
+
+        let mut barrel = String::from(
+            "// Auto-generated from `crates/protocol` via `ts-rs`. Do not edit by hand.\n",
+        );
+        barrel.push_str(&format!(
+            "export const PROTOCOL_VERSION = {PROTOCOL_VERSION} as const;\n\n"
+        ));
+        for name in exports {
+            barrel.push_str(&format!("export type {{ {name} }} from \"./{name}\";\n"));
+        }
+        std::fs::write(out_dir.join("index.ts"), barrel).expect("write generated index.ts");
+    }
 }
