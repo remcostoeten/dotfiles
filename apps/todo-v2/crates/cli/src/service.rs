@@ -115,7 +115,32 @@ pub fn query_running_daemon(sock: &IpcEndpoint) -> Option<DaemonInfo> {
     }
 }
 
-pub fn install(with_tray: bool, dry_run: bool) -> Result<(), String> {
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DaemonServiceOptions {
+    pub http: Option<String>,
+    pub static_dir: Option<PathBuf>,
+}
+
+impl DaemonServiceOptions {
+    pub fn daemon_args(&self) -> Vec<String> {
+        let mut args = Vec::new();
+        if let Some(ref addr) = self.http {
+            args.push("--http".to_string());
+            args.push(addr.clone());
+        }
+        if let Some(ref dir) = self.static_dir {
+            args.push("--static-dir".to_string());
+            args.push(dir.display().to_string());
+        }
+        args
+    }
+}
+
+pub fn install(
+    with_tray: bool,
+    dry_run: bool,
+    opts: &DaemonServiceOptions,
+) -> Result<(), String> {
     let backend = detect_backend();
     let todod_bin = resolve_binary("todod");
     let tray_bin = resolve_binary("todo-tray");
@@ -124,17 +149,17 @@ pub fn install(with_tray: bool, dry_run: bool) -> Result<(), String> {
 
     match backend {
         ServiceBackend::SystemdUser => {
-            install_systemd_user(&todod_bin, &tray_bin, with_tray, dry_run)
+            install_systemd_user(&todod_bin, &tray_bin, with_tray, dry_run, opts)
         }
         ServiceBackend::OpenRc | ServiceBackend::Runit | ServiceBackend::S6 => {
-            install_non_systemd_linux(backend, &todod_bin, &tray_bin, with_tray, dry_run)
+            install_non_systemd_linux(backend, &todod_bin, &tray_bin, with_tray, dry_run, opts)
         }
         ServiceBackend::GenericUnix => {
-            install_generic_unix(&todod_bin, &tray_bin, with_tray, dry_run)
+            install_generic_unix(&todod_bin, &tray_bin, with_tray, dry_run, opts)
         }
-        ServiceBackend::Launchd => install_launchd(&todod_bin, &tray_bin, with_tray, dry_run),
+        ServiceBackend::Launchd => install_launchd(&todod_bin, &tray_bin, with_tray, dry_run, opts),
         ServiceBackend::WindowsUser => {
-            install_windows(&todod_bin, &tray_bin, with_tray, dry_run)
+            install_windows(&todod_bin, &tray_bin, with_tray, dry_run, opts)
         }
     }
 }
@@ -154,12 +179,16 @@ pub fn uninstall(with_tray: bool) -> Result<(), String> {
     }
 }
 
-pub fn start(sock: &IpcEndpoint, with_tray: bool) -> Result<(), String> {
+pub fn start(
+    sock: &IpcEndpoint,
+    with_tray: bool,
+    opts: &DaemonServiceOptions,
+) -> Result<(), String> {
     let backend = detect_backend();
     let paths = inspect_service_paths(backend);
 
     match backend {
-        ServiceBackend::SystemdUser if paths.daemon_installed => {
+        ServiceBackend::SystemdUser if paths.daemon_installed && opts.http.is_none() => {
             run_cmd("systemctl", &["--user", "start", "todod.socket", "todod.service"])?;
             println!("started todod via systemd --user");
             if with_tray && paths.tray_installed {
@@ -168,7 +197,7 @@ pub fn start(sock: &IpcEndpoint, with_tray: bool) -> Result<(), String> {
             }
             Ok(())
         }
-        ServiceBackend::Launchd if paths.daemon_installed => {
+        ServiceBackend::Launchd if paths.daemon_installed && opts.http.is_none() => {
             let domain = launchd_gui_domain();
             let _ = run_cmd(
                 "launchctl",
@@ -185,7 +214,21 @@ pub fn start(sock: &IpcEndpoint, with_tray: bool) -> Result<(), String> {
             Ok(())
         }
         _ => {
-            let _ = Client::connect_or_spawn(sock, true)?;
+            if opts.http.is_some() || opts.static_dir.is_some() {
+                if query_running_daemon(sock).is_none() {
+                    let mut args = vec!["--socket".to_string(), sock.as_str().to_string()];
+                    args.extend(opts.daemon_args());
+                    spawn_detached_with_args(&resolve_binary("todod"), &args)?;
+                    for _ in 0..40 {
+                        std::thread::sleep(std::time::Duration::from_millis(25));
+                        if query_running_daemon(sock).is_some() {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                let _ = Client::connect_or_spawn(sock, true)?;
+            }
             println!("todod is running on {sock}");
             if with_tray {
                 spawn_detached(&resolve_binary("todo-tray"))?;
@@ -243,6 +286,9 @@ pub fn status(sock: &IpcEndpoint) -> Result<(), String> {
                 "runtime:  running (pid {}, uptime {}s, protocol v{})",
                 info.pid, info.uptime_secs, info.protocol_version
             );
+            if let Some(http_url) = info.http_url {
+                println!("http:     {http_url}");
+            }
         }
         None => println!("runtime:  stopped"),
     }
@@ -276,6 +322,7 @@ fn install_systemd_user(
     tray_bin: &Path,
     with_tray: bool,
     dry_run: bool,
+    opts: &DaemonServiceOptions,
 ) -> Result<(), String> {
     let unit_dir = systemd_user_dir()?;
     let socket_path = unit_dir.join("todod.socket");
@@ -283,7 +330,7 @@ fn install_systemd_user(
     let tray_path = unit_dir.join("todo-tray.service");
 
     let socket_unit = render_systemd_socket();
-    let daemon_unit = render_systemd_daemon_service(todod_bin);
+    let daemon_unit = render_systemd_daemon_service(todod_bin, opts);
     let tray_unit = render_systemd_tray_service(tray_bin);
 
     if dry_run {
@@ -303,11 +350,13 @@ fn install_systemd_user(
 
     run_cmd("systemctl", &["--user", "daemon-reload"])?;
     run_cmd("systemctl", &["--user", "enable", "--now", "todod.socket", "todod.service"])?;
+    let _ = run_cmd("systemctl", &["--user", "restart", "todod.service"]);
     println!("installed & enabled {}", socket_path.display());
     println!("installed & enabled {}", daemon_path.display());
 
     if with_tray {
         run_cmd("systemctl", &["--user", "enable", "--now", "todo-tray.service"])?;
+        let _ = run_cmd("systemctl", &["--user", "restart", "todo-tray.service"]);
         println!("installed & enabled {}", tray_path.display());
     }
 
@@ -341,21 +390,22 @@ fn install_non_systemd_linux(
     tray_bin: &Path,
     with_tray: bool,
     dry_run: bool,
+    opts: &DaemonServiceOptions,
 ) -> Result<(), String> {
     let (template_path, content, hint) = match backend {
         ServiceBackend::OpenRc => (
             user_service_templates_dir()?.join("openrc-todod"),
-            render_openrc_service(todod_bin),
+            render_openrc_service(todod_bin, opts),
             "Enable in your OpenRC user supervision setup or copy to /etc/init.d/todod.",
         ),
         ServiceBackend::Runit => (
             user_service_templates_dir()?.join("runit/todod/run"),
-            render_runit_run(todod_bin),
+            render_runit_run(todod_bin, opts),
             "Symlink the directory into your user runsvdir (e.g. ~/.service/todod).",
         ),
         ServiceBackend::S6 => (
             user_service_templates_dir()?.join("s6/todod/run"),
-            render_s6_run(todod_bin),
+            render_s6_run(todod_bin, opts),
             "Add the directory to your s6-svscan user scan directory.",
         ),
         _ => unreachable!(),
@@ -391,11 +441,14 @@ fn install_generic_unix(
     tray_bin: &Path,
     with_tray: bool,
     dry_run: bool,
+    opts: &DaemonServiceOptions,
 ) -> Result<(), String> {
     let script_path = user_service_templates_dir()?.join("todod.sh");
+    let args_suffix = format_quoted_args(&opts.daemon_args());
     let content = format!(
-        "#!/bin/sh\nexec \"{}\" \"$@\"\n",
-        todod_bin.display()
+        "#!/bin/sh\nexec \"{}\"{} \"$@\"\n",
+        todod_bin.display(),
+        args_suffix
     );
     let tray_desktop = xdg_autostart_dir()?.join("todo-tray.desktop");
     let tray_content = render_xdg_tray_desktop(tray_bin);
@@ -443,12 +496,13 @@ fn install_launchd(
     tray_bin: &Path,
     with_tray: bool,
     dry_run: bool,
+    opts: &DaemonServiceOptions,
 ) -> Result<(), String> {
     let agents_dir = macos_launch_agents_dir()?;
     let daemon_plist = agents_dir.join("com.todo-v2.todod.plist");
     let tray_plist = agents_dir.join("com.todo-v2.tray.plist");
 
-    let daemon_xml = render_launchd_daemon_plist(todod_bin);
+    let daemon_xml = render_launchd_daemon_plist(todod_bin, opts);
     let tray_xml = render_launchd_tray_plist(tray_bin);
 
     if dry_run {
@@ -496,9 +550,10 @@ fn install_windows(
     tray_bin: &Path,
     with_tray: bool,
     dry_run: bool,
+    opts: &DaemonServiceOptions,
 ) -> Result<(), String> {
     let reg_key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-    let daemon_val = format!("\"{}\"", todod_bin.display());
+    let daemon_val = render_windows_run_value(todod_bin, opts);
     let tray_val = format!("\"{}\"", tray_bin.display());
 
     if dry_run {
@@ -540,6 +595,28 @@ fn uninstall_windows(with_tray: bool) -> Result<(), String> {
 // Service file renderers (pure, deterministic, cross-platform testable)
 // ---------------------------------------------------------------------------
 
+fn format_quoted_args(args: &[String]) -> String {
+    if args.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    for arg in args {
+        out.push(' ');
+        out.push('"');
+        out.push_str(&arg.replace('\\', "\\\\").replace('"', "\\\""));
+        out.push('"');
+    }
+    out
+}
+
+pub fn render_windows_run_value(todod_bin: &Path, opts: &DaemonServiceOptions) -> String {
+    format!(
+        "\"{}\"{}",
+        todod_bin.display(),
+        format_quoted_args(&opts.daemon_args())
+    )
+}
+
 pub fn render_systemd_socket() -> String {
     "[Unit]\n\
 Description=todo-v2 daemon IPC socket\n\
@@ -554,7 +631,8 @@ WantedBy=sockets.target\n"
         .to_string()
 }
 
-pub fn render_systemd_daemon_service(todod_bin: &Path) -> String {
+pub fn render_systemd_daemon_service(todod_bin: &Path, opts: &DaemonServiceOptions) -> String {
+    let args = format_quoted_args(&opts.daemon_args());
     format!(
         "[Unit]\n\
 Description=todo-v2 headless background daemon\n\
@@ -563,7 +641,7 @@ After=todod.socket\n\
 \n\
 [Service]\n\
 Type=simple\n\
-ExecStart=\"{}\"\n\
+ExecStart=\"{}\"{args}\n\
 Restart=on-failure\n\
 RestartSec=2\n\
 \n\
@@ -606,35 +684,53 @@ X-GNOME-Autostart-enabled=true\n",
     )
 }
 
-pub fn render_openrc_service(todod_bin: &Path) -> String {
+pub fn render_openrc_service(todod_bin: &Path, opts: &DaemonServiceOptions) -> String {
+    let args = opts.daemon_args();
+    let args_line = if args.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "command_args=\"{}\"\n",
+            args.join(" ").replace('\\', "\\\\").replace('"', "\\\"")
+        )
+    };
     format!(
         "#!/sbin/openrc-run\n\
 name=\"todod\"\n\
 description=\"todo-v2 headless background daemon\"\n\
 command=\"{}\"\n\
-command_background=true\n\
+{args_line}command_background=true\n\
 pidfile=\"${{XDG_RUNTIME_DIR:-/tmp}}/todo-v2-todod.pid\"\n",
         todod_bin.display()
     )
 }
 
-pub fn render_runit_run(todod_bin: &Path) -> String {
+pub fn render_runit_run(todod_bin: &Path, opts: &DaemonServiceOptions) -> String {
+    let args = format_quoted_args(&opts.daemon_args());
     format!(
         "#!/bin/sh\n\
-exec \"{}\" 2>&1\n",
+exec \"{}\"{args} 2>&1\n",
         todod_bin.display()
     )
 }
 
-pub fn render_s6_run(todod_bin: &Path) -> String {
+pub fn render_s6_run(todod_bin: &Path, opts: &DaemonServiceOptions) -> String {
+    let args = format_quoted_args(&opts.daemon_args());
     format!(
         "#!/bin/sh\n\
-exec \"{}\" 2>&1\n",
+exec \"{}\"{args} 2>&1\n",
         todod_bin.display()
     )
 }
 
-pub fn render_launchd_daemon_plist(todod_bin: &Path) -> String {
+pub fn render_launchd_daemon_plist(todod_bin: &Path, opts: &DaemonServiceOptions) -> String {
+    let mut arg_entries = format!(
+        "        <string>{}</string>\n",
+        xml_escape(&todod_bin.display().to_string())
+    );
+    for arg in opts.daemon_args() {
+        arg_entries.push_str(&format!("        <string>{}</string>\n", xml_escape(&arg)));
+    }
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
@@ -644,15 +740,13 @@ pub fn render_launchd_daemon_plist(todod_bin: &Path) -> String {
     <string>com.todo-v2.todod</string>\n\
     <key>ProgramArguments</key>\n\
     <array>\n\
-        <string>{}</string>\n\
-    </array>\n\
+{arg_entries}    </array>\n\
     <key>RunAtLoad</key>\n\
     <true/>\n\
     <key>KeepAlive</key>\n\
     <true/>\n\
 </dict>\n\
-</plist>\n",
-        xml_escape(&todod_bin.display().to_string())
+</plist>\n"
     )
 }
 
@@ -940,8 +1034,13 @@ fn run_cmd(program: &str, args: &[&str]) -> Result<(), String> {
 }
 
 fn spawn_detached(binary: &Path) -> Result<(), String> {
+    spawn_detached_with_args(binary, &[])
+}
+
+fn spawn_detached_with_args(binary: &Path, args: &[String]) -> Result<(), String> {
     let mut cmd = ProcessCommand::new(binary);
-    cmd.stdin(Stdio::null())
+    cmd.args(args)
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 
@@ -1012,7 +1111,10 @@ mod tests {
         assert!(sock.contains("ListenStream=%t/todo-v2/todod.sock"));
         assert!(sock.contains("SocketMode=0600"));
 
-        let daemon = render_systemd_daemon_service(Path::new("/usr/local/bin/todod"));
+        let daemon = render_systemd_daemon_service(
+            Path::new("/usr/local/bin/todod"),
+            &DaemonServiceOptions::default(),
+        );
         assert!(daemon.contains("WantedBy=default.target"));
         assert!(daemon.contains("Requires=todod.socket"));
         assert!(!daemon.contains("graphical-session.target"));
@@ -1025,23 +1127,49 @@ mod tests {
 
     #[test]
     fn non_systemd_and_macos_templates_are_well_formed() {
-        let openrc = render_openrc_service(Path::new("/usr/bin/todod"));
+        let none = DaemonServiceOptions::default();
+        let openrc = render_openrc_service(Path::new("/usr/bin/todod"), &none);
         assert!(openrc.starts_with("#!/sbin/openrc-run"));
         assert!(openrc.contains("command=\"/usr/bin/todod\""));
 
-        let runit = render_runit_run(Path::new("/usr/bin/todod"));
+        let runit = render_runit_run(Path::new("/usr/bin/todod"), &none);
         assert!(runit.contains("exec \"/usr/bin/todod\""));
 
         let xdg = render_xdg_tray_desktop(Path::new("/usr/bin/todo-tray"));
         assert!(xdg.contains("[Desktop Entry]"));
         assert!(xdg.contains("Exec=\"/usr/bin/todo-tray\""));
 
-        let mac_daemon = render_launchd_daemon_plist(Path::new("/usr/local/bin/todod"));
+        let mac_daemon = render_launchd_daemon_plist(Path::new("/usr/local/bin/todod"), &none);
         assert!(mac_daemon.contains("com.todo-v2.todod"));
         assert!(!mac_daemon.contains("Aqua"));
 
         let mac_tray = render_launchd_tray_plist(Path::new("/usr/local/bin/todo-tray"));
         assert!(mac_tray.contains("com.todo-v2.tray"));
         assert!(mac_tray.contains("<string>Aqua</string>"));
+    }
+
+    #[test]
+    fn service_templates_embed_http_and_static_dir_options() {
+        let opts = DaemonServiceOptions {
+            http: Some("127.0.0.1:4193".into()),
+            static_dir: Some(PathBuf::from("/opt/todo-v2/web")),
+        };
+
+        let systemd = render_systemd_daemon_service(Path::new("/usr/local/bin/todod"), &opts);
+        assert!(systemd.contains(
+            "ExecStart=\"/usr/local/bin/todod\" \"--http\" \"127.0.0.1:4193\" \"--static-dir\" \"/opt/todo-v2/web\""
+        ));
+
+        let openrc = render_openrc_service(Path::new("/usr/bin/todod"), &opts);
+        assert!(openrc.contains("command_args=\"--http 127.0.0.1:4193 --static-dir /opt/todo-v2/web\""));
+
+        let mac = render_launchd_daemon_plist(Path::new("/usr/local/bin/todod"), &opts);
+        assert!(mac.contains("<string>--http</string>"));
+        assert!(mac.contains("<string>127.0.0.1:4193</string>"));
+        assert!(mac.contains("<string>--static-dir</string>"));
+        assert!(mac.contains("<string>/opt/todo-v2/web</string>"));
+
+        let win = render_windows_run_value(Path::new(r"C:\todo\todod.exe"), &opts);
+        assert!(win.contains("\"--http\" \"127.0.0.1:4193\""));
     }
 }

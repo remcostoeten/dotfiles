@@ -1,12 +1,17 @@
 pub mod clock;
 pub mod error;
 pub mod recurrence;
+#[cfg(feature = "sqlite")]
 pub mod schema;
 pub mod time_parse;
 
+#[cfg(feature = "sqlite")]
+mod sqlite_engine {
 use crate::clock::{Clock, SystemClock};
 use crate::error::{CoreError, CoreResult};
 use crate::recurrence::Recurrence;
+use crate::schema;
+use crate::time_parse;
 use chrono::{DateTime, Duration, NaiveDateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -3280,3 +3285,7 @@ mod tests {
         assert_eq!(due_at_07z.triggered_alarms[0].label, "7h timer");
     }
 }
+}
+
+#[cfg(feature = "sqlite")]
+pub use sqlite_engine::*;

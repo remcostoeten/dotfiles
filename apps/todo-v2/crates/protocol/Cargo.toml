@@ -4,8 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+ts = ["dep:ts-rs"]
+
 [dependencies]
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+ts-rs = { version = "12", optional = true, features = ["chrono-impl", "uuid-impl", "serde-json-impl", "no-serde-warnings"] }
 uuid.workspace = true

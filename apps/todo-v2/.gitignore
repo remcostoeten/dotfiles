@@ -1,7 +1,12 @@
 /target
+/src-tauri/target
+/src-tauri/gen
+/web/node_modules
+/web/dist
 **/*.rs.bk
 *.db
 *.db-wal
 *.db-shm
 *.sock
 .DS_Store
+*.tsbuildinfo
