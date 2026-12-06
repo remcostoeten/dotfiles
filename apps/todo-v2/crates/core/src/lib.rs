@@ -89,6 +89,7 @@ impl Core {
             Command::FocusStart { duration, name } => {
                 self.cmd_focus_start(now, &duration, name.as_deref())?
             }
+            Command::FocusExtend { duration } => self.cmd_focus_extend(now, &duration)?,
             Command::FocusStop => self.cmd_focus_stop(now)?,
             Command::TimerStart {
                 duration,
@@ -267,9 +268,11 @@ impl Core {
         let now_str = now.to_rfc3339();
         let seq = self.current_seq()?;
         let active_board = self.active_board_name()?;
+        let boards: Vec<String> = self.list_boards()?.into_iter().map(|b| b.name).collect();
         let active_focus = self.active_focus()?;
 
         let ringing_alarms = self.list_alarms_by_status(AlarmStatus::Ringing)?;
+        let paused_alarms = self.list_alarms_by_status(AlarmStatus::Paused)?;
         let next_alarm = self
             .conn
             .query_row(
@@ -301,9 +304,11 @@ impl Core {
         Ok(StatusSummary {
             seq,
             active_board,
+            boards,
             active_focus,
             next_alarm,
             ringing_alarms,
+            paused_alarms,
             overdue_count,
             pending_count,
             now_tasks,
@@ -672,6 +677,29 @@ impl Core {
             ends_at,
         };
         let seq = self.record_event(now, "focus.started", &focus, None)?;
+        Ok(CommandResult::FocusUpdated {
+            focus: Some(focus),
+            seq,
+        })
+    }
+
+    fn cmd_focus_extend(
+        &mut self,
+        now: DateTime<Utc>,
+        duration_expr: &str,
+    ) -> CoreResult<CommandResult> {
+        let mut focus = self
+            .active_focus()?
+            .ok_or_else(|| CoreError::NotFound("no active focus session to extend".into()))?;
+        let add = time_parse::parse_duration(duration_expr)?;
+        let max_end = now + Duration::hours(24);
+        focus.ends_at = (focus.ends_at + add).min(max_end);
+
+        self.conn.execute(
+            "UPDATE focus_sessions SET ends_at = ?1 WHERE id = ?2",
+            params![focus.ends_at.to_rfc3339(), focus.id.to_string()],
+        )?;
+        let seq = self.record_event(now, "focus.extended", &focus, None)?;
         Ok(CommandResult::FocusUpdated {
             focus: Some(focus),
             seq,

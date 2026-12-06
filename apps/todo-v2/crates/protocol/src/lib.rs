@@ -304,6 +304,9 @@ pub enum Command {
         #[serde(default)]
         name: Option<String>,
     },
+    FocusExtend {
+        duration: String,
+    },
     FocusStop,
     TimerStart {
         duration: String,
@@ -463,9 +466,13 @@ pub struct AlarmView {
 pub struct StatusSummary {
     pub seq: u64,
     pub active_board: Option<String>,
+    #[serde(default)]
+    pub boards: Vec<String>,
     pub active_focus: Option<FocusView>,
     pub next_alarm: Option<AlarmView>,
     pub ringing_alarms: Vec<AlarmView>,
+    #[serde(default)]
+    pub paused_alarms: Vec<AlarmView>,
     pub overdue_count: u32,
     pub pending_count: u32,
     pub now_tasks: Vec<TaskCompact>,
