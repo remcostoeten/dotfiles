@@ -82,6 +82,7 @@ impl TrayCommand {
 pub struct TrayViewModel {
     pub visual_state: TrayVisualState,
     /// Short bar text (shown on macOS Menu Bar / Waybar / SNI label when active).
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub bar_label: Option<String>,
     pub tooltip_title: String,
     pub tooltip_body: String,

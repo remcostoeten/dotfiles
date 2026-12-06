@@ -1,4 +1,3 @@
-mod paths;
 mod platform;
 
 use chrono::Utc;
@@ -7,8 +6,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use todo_core::Core;
+use todo_ipc::{AsyncIpcListener, AsyncIpcStream, IpcEndpoint, write_ndjson};
 use todo_protocol::*;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWrite, BufReader};
 use tokio::sync::{Notify, broadcast};
 
 #[derive(Debug, Parser)]
@@ -18,9 +18,9 @@ struct Args {
     #[arg(long)]
     db: Option<PathBuf>,
 
-    /// Override IPC Unix socket path
+    /// Override IPC socket / Named Pipe endpoint
     #[arg(long)]
-    socket: Option<PathBuf>,
+    socket: Option<String>,
 }
 
 struct DaemonState {
@@ -29,7 +29,7 @@ struct DaemonState {
     scheduler_rearm: Notify,
     started_at: Instant,
     db_path: PathBuf,
-    socket_path: PathBuf,
+    endpoint: IpcEndpoint,
 }
 
 impl DaemonState {
@@ -75,12 +75,15 @@ impl DaemonState {
                         protocol_version: PROTOCOL_VERSION,
                         pid: std::process::id(),
                         db_path: self.db_path.display().to_string(),
-                        socket_path: self.socket_path.display().to_string(),
+                        socket_path: self.endpoint.to_string(),
                         uptime_secs: self.started_at.elapsed().as_secs(),
                         seq,
                         next_wakeup_at,
                     };
-                    ResponseEnvelope::ok(req.id, ResponsePayload::Query(QueryResult::DaemonInfo(info)))
+                    ResponseEnvelope::ok(
+                        req.id,
+                        ResponsePayload::Query(QueryResult::DaemonInfo(info)),
+                    )
                 }
                 other => {
                     let res = {
@@ -99,7 +102,9 @@ impl DaemonState {
                     core.status_summary()
                 };
                 match summary {
-                    Ok(s) => ResponseEnvelope::ok(req.id, ResponsePayload::Subscribed { summary: s }),
+                    Ok(s) => {
+                        ResponseEnvelope::ok(req.id, ResponsePayload::Subscribed { summary: s })
+                    }
                     Err(err) => ResponseEnvelope::err(req.id, err.code(), err.to_string()),
                 }
             }
@@ -107,7 +112,6 @@ impl DaemonState {
     }
 }
 
-#[cfg(unix)]
 #[tokio::main]
 async fn main() {
     if let Err(err) = run().await {
@@ -116,41 +120,28 @@ async fn main() {
     }
 }
 
-#[cfg(not(unix))]
-fn main() {
-    eprintln!("[todod] Windows Named Pipe transport not yet implemented in this slice");
-    std::process::exit(1);
-}
-
-#[cfg(unix)]
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    use std::os::unix::fs::PermissionsExt;
-    use tokio::net::UnixListener;
-
     let args = Args::parse();
-    let db_path = args.db.unwrap_or_else(paths::db_path);
-    let socket_path = args.socket.unwrap_or_else(paths::socket_path);
+    let db_path = args.db.unwrap_or_else(todo_ipc::db_path);
+    let endpoint = args
+        .socket
+        .map(IpcEndpoint::from_raw)
+        .unwrap_or_else(todo_ipc::default_endpoint);
 
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    if let Some(parent) = socket_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
 
-    // Check if another daemon is already active on this socket.
-    if socket_path.exists() {
-        if tokio::net::UnixStream::connect(&socket_path).await.is_ok() {
-            eprintln!("[todod] already running on {}", socket_path.display());
+    let mut listener = match AsyncIpcListener::bind(endpoint.clone()).await {
+        Ok(l) => l,
+        Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
+            eprintln!("[todod] already running on {endpoint}");
             return Ok(());
         }
-        let _ = std::fs::remove_file(&socket_path);
-    }
+        Err(err) => return Err(err.into()),
+    };
 
     let core = Core::open(&db_path)?;
-    let listener = UnixListener::bind(&socket_path)?;
-    std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))?;
-
     let (events_tx, _) = broadcast::channel::<Event>(128);
     let state = Arc::new(DaemonState {
         core: Mutex::new(core),
@@ -158,7 +149,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         scheduler_rearm: Notify::new(),
         started_at: Instant::now(),
         db_path: db_path.clone(),
-        socket_path: socket_path.clone(),
+        endpoint: listener.endpoint().clone(),
     });
 
     // Spawn sleep-efficient scheduler loop.
@@ -169,18 +160,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     eprintln!(
         "[todod] listening on {} (db: {})",
-        socket_path.display(),
+        listener.endpoint(),
         db_path.display()
     );
 
-    let mut sigterm =
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let shutdown = shutdown_signal();
+    tokio::pin!(shutdown);
 
     loop {
         tokio::select! {
             accepted = listener.accept() => {
                 match accepted {
-                    Ok((stream, _)) => {
+                    Ok(stream) => {
                         let st = Arc::clone(&state);
                         tokio::spawn(async move {
                             handle_client(stream, st).await;
@@ -191,24 +182,36 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
-            _ = tokio::signal::ctrl_c() => {
-                eprintln!("[todod] shutting down (SIGINT)");
-                break;
-            }
-            _ = sigterm.recv() => {
-                eprintln!("[todod] shutting down (SIGTERM)");
+            _ = &mut shutdown => {
+                eprintln!("[todod] shutting down");
                 break;
             }
         }
     }
 
-    let _ = std::fs::remove_file(&socket_path);
     Ok(())
 }
 
-#[cfg(unix)]
-async fn handle_client(stream: tokio::net::UnixStream, state: Arc<DaemonState>) {
-    let (read_half, mut write_half) = stream.into_split();
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        let mut sigterm =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("SIGTERM handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = sigterm.recv() => {}
+        }
+    }
+
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+async fn handle_client(stream: AsyncIpcStream, state: Arc<DaemonState>) {
+    let (read_half, mut write_half) = tokio::io::split(stream);
     let mut reader = BufReader::new(read_half);
     let mut line = String::new();
     let mut event_rx: Option<broadcast::Receiver<Event>> = None;
@@ -253,7 +256,7 @@ async fn handle_client(stream: tokio::net::UnixStream, state: Arc<DaemonState>) 
     }
 }
 
-async fn process_line<W: AsyncWriteExt + Unpin>(
+async fn process_line<W: AsyncWrite + Unpin>(
     line: &str,
     state: &Arc<DaemonState>,
     writer: &mut W,
@@ -285,20 +288,9 @@ async fn process_line<W: AsyncWriteExt + Unpin>(
     write_ndjson(writer, &resp).await.is_ok()
 }
 
-async fn write_ndjson<W: AsyncWriteExt + Unpin>(
-    writer: &mut W,
-    msg: &ServerMessage,
-) -> std::io::Result<()> {
-    let mut bytes = serde_json::to_vec(msg).map_err(std::io::Error::other)?;
-    bytes.push(b'\n');
-    writer.write_all(&bytes).await?;
-    writer.flush().await
-}
-
 /// Sleeps until the exact next alarm/focus trigger — zero polling.
 async fn scheduler_loop(state: Arc<DaemonState>) {
     loop {
-        // 1. Fire anything already due.
         let due_outcome = {
             let mut core = state.core.lock().expect("core mutex");
             core.process_due()
@@ -324,7 +316,6 @@ async fn scheduler_loop(state: Arc<DaemonState>) {
             }
         }
 
-        // 2. Sleep until exact next wakeup or until a mutation rearms the scheduler.
         let next = {
             let core = state.core.lock().expect("core mutex");
             core.next_wakeup_at().ok().flatten()

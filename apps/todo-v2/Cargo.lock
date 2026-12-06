@@ -2062,6 +2062,7 @@ dependencies = [
  "chrono",
  "clap",
  "serde_json",
+ "todo-ipc",
  "todo-protocol",
 ]
 
@@ -2086,6 +2087,17 @@ dependencies = [
  "clap",
  "serde_json",
  "todo-core",
+ "todo-ipc",
+ "todo-protocol",
+ "tokio",
+]
+
+[[package]]
+name = "todo-ipc"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "todo-protocol",
  "tokio",
 ]
@@ -2109,6 +2121,7 @@ dependencies = [
  "ksni",
  "serde_json",
  "tao",
+ "todo-ipc",
  "todo-protocol",
  "tokio",
  "tray-icon",

@@ -5,15 +5,15 @@ mod platform;
 
 use clap::Parser;
 use model::{TrayAction, TraySnapshot};
-use std::path::PathBuf;
+use todo_ipc::IpcEndpoint;
 use tokio::sync::{mpsc, watch};
 
 #[derive(Debug, Parser)]
 #[command(name = "todo-tray", about = "todo v2 native cross-OS system tray")]
 struct Args {
-    /// Override daemon IPC socket path
+    /// Override daemon IPC socket / Named Pipe endpoint
     #[arg(long)]
-    socket: Option<PathBuf>,
+    socket: Option<String>,
 }
 
 fn main() {
@@ -25,7 +25,10 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
-    let socket_path = args.socket.unwrap_or_else(ipc::default_socket_path);
+    let endpoint = args
+        .socket
+        .map(IpcEndpoint::from_raw)
+        .unwrap_or_else(todo_ipc::default_endpoint);
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -36,7 +39,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (action_tx, mut action_rx) = mpsc::unbounded_channel::<TrayAction>();
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
 
-    // Forward tray menu actions -> IPC command queue
     rt.spawn(async move {
         while let Some(action) = action_rx.recv().await {
             match action {
@@ -48,8 +50,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Persistent auto-reconnecting subscriber to `todod`
-    rt.spawn(ipc::run_ipc_loop(socket_path, state_tx, cmd_rx));
+    rt.spawn(ipc::run_ipc_loop(endpoint, state_tx, cmd_rx));
 
     // Run OS-native tray UI on the main thread (required by macOS AppKit / Windows Win32)
     platform::run(rt.handle().clone(), state_rx, action_tx)

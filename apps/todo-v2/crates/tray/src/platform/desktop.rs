@@ -2,6 +2,7 @@ use crate::icons::{ICON_SIZE, render_rgba};
 use crate::model::{TrayAction, TrayMenuEntry, TraySnapshot, TrayViewModel};
 use chrono::Utc;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 use tao::event::Event as TaoEvent;
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -29,9 +30,9 @@ pub fn run(
 
     // Forward native menu clicks into the event loop
     let menu_proxy = event_loop.create_proxy();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         let _ = menu_proxy.send_event(UserEvent::MenuClicked(event.id));
-    }));
+    })));
 
     // Wake the native event loop whenever `todod` pushes new state or a countdown ticks
     let latest_state = state_rx.clone();
@@ -87,6 +88,7 @@ fn create_tray(
     let icon = Icon::from_rgba(render_rgba(view.visual_state), ICON_SIZE, ICON_SIZE)?;
     let tooltip = format!("{}\n{}", view.tooltip_title, view.tooltip_body);
 
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut builder = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip(tooltip)

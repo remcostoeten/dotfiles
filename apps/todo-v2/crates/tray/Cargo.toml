@@ -12,6 +12,7 @@ path = "src/main.rs"
 chrono.workspace = true
 clap.workspace = true
 serde_json.workspace = true
+todo-ipc = { path = "../ipc", features = ["async"] }
 todo-protocol = { path = "../protocol" }
 tokio.workspace = true
 
@@ -25,4 +26,4 @@ tao = "0.38"
 tray-icon = { version = "0.28", default-features = false }
 
 [dev-dependencies]
-uuid.workspace = true
+uuid = { workspace = true, features = ["v7"] }

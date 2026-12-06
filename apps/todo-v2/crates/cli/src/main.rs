@@ -1,17 +1,14 @@
-mod client;
-
 use chrono::{DateTime, Local, Utc};
 use clap::{Parser, Subcommand};
-use client::Client;
-use std::path::PathBuf;
+use todo_ipc::{IpcEndpoint, SyncClient as Client};
 use todo_protocol::*;
 
 #[derive(Debug, Parser)]
 #[command(name = "todo", about = "todo v2 — fast local-first task & alarm CLI")]
 struct Cli {
-    /// Override daemon socket path
+    /// Override daemon IPC socket / Named Pipe endpoint
     #[arg(long, global = true)]
-    socket: Option<PathBuf>,
+    socket: Option<String>,
 
     #[command(subcommand)]
     command: Option<CliCommand>,
@@ -200,7 +197,10 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let cli = Cli::parse();
-    let sock = cli.socket.unwrap_or_else(client::socket_path);
+    let sock = cli
+        .socket
+        .map(IpcEndpoint::from_raw)
+        .unwrap_or_else(todo_ipc::default_endpoint);
 
     let command = match cli.command {
         Some(c) => c,
@@ -628,7 +628,7 @@ fn run() -> Result<(), String> {
 }
 
 fn alarm_action(
-    sock: &std::path::Path,
+    sock: &IpcEndpoint,
     id: &str,
     action: AlarmActionKind,
     verb: &str,
