@@ -69,6 +69,15 @@ export const discoverInitialConnection = async (): Promise<SavedConnection> => {
       token: qToken,
     }
     saveConnection(conn)
+    try {
+      params.delete("token")
+      params.delete("url")
+      const qs = params.toString()
+      const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`
+      window.history.replaceState({}, "", cleanUrl)
+    } catch {
+      // Ignore restricted history environments.
+    }
     return conn
   }
 

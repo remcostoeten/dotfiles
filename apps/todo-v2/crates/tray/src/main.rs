@@ -71,8 +71,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     platform::run(rt.handle().clone(), state_rx, action_tx)
 }
 
-/// Launches a user-configured GUI/TUI command (`TODO_V2_APP_CMD`) or opens the local web/app
-/// URL (`TODO_V2_APP_URL`, default `http://127.0.0.1:8787`) via the OS default opener.
+/// Launches the best available GUI surface when clicking "Open App" in the tray:
+/// 1. `TODO_V2_APP_CMD` override if set
+/// 2. Installed native Tauri desktop app (`todo-desktop` sibling / PATH, or macOS `todo-v2.app`)
+/// 3. `TODO_V2_APP_URL` override if set
+/// 4. Live local `todod --http` URL with auto-attached local bearer token (`/?token=...`)
+/// 5. Fallback `http://127.0.0.1:4193`
 fn launch_app() {
     if let Ok(custom) = std::env::var("TODO_V2_APP_CMD") {
         let trimmed = custom.trim();
@@ -99,14 +103,119 @@ fn launch_app() {
         }
     }
 
-    let url = std::env::var("TODO_V2_APP_URL")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "http://127.0.0.1:8787".into());
+    if let Some(desktop_bin) = find_desktop_binary() {
+        let mut cmd = ProcessCommand::new(&desktop_bin);
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const DETACHED_PROCESS: u32 = 0x0000_0008;
+            const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+            cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        }
+        match cmd.spawn() {
+            Ok(_) => return,
+            Err(err) => {
+                eprintln!(
+                    "[todo-tray] failed to launch desktop app '{}': {err}",
+                    desktop_bin.display()
+                );
+            }
+        }
+    }
 
     #[cfg(target_os = "macos")]
+    if let Some(app_bundle) = find_macos_app_bundle() {
+        if ProcessCommand::new("open")
+            .arg(&app_bundle)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+        {
+            return;
+        }
+    }
+
+    let url = resolve_web_app_url();
+    open_url_in_browser(&url);
+}
+
+fn find_desktop_binary() -> Option<std::path::PathBuf> {
+    let exe_name = if cfg!(windows) {
+        "todo-desktop.exe"
+    } else {
+        "todo-desktop"
+    };
+
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(sibling) = exe.parent().map(|d| d.join(exe_name))
+        && sibling.exists()
+    {
+        return Some(sibling);
+    }
+
+    if let Some(path_os) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_os) {
+            let candidate = dir.join(exe_name);
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        }
+    }
+
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn find_macos_app_bundle() -> Option<std::path::PathBuf> {
+    let mut candidates = vec![std::path::PathBuf::from("/Applications/todo-v2.app")];
+    if let Ok(home) = std::env::var("HOME") {
+        candidates.insert(
+            0,
+            std::path::PathBuf::from(home)
+                .join("Applications")
+                .join("todo-v2.app"),
+        );
+    }
+    candidates.into_iter().find(|p| p.exists())
+}
+
+fn resolve_web_app_url() -> String {
+    if let Ok(url) = std::env::var("TODO_V2_APP_URL")
+        && !url.trim().is_empty()
+    {
+        return url.trim().to_string();
+    }
+
+    let base_url = std::fs::read_to_string(todo_ipc::http_addr_path())
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "http://127.0.0.1:4193".to_string());
+
+    if let Ok(token) = std::fs::read_to_string(todo_ipc::http_token_path()) {
+        let token = token.trim();
+        if !token.is_empty() {
+            return format!("{base_url}/?token={token}");
+        }
+    }
+
+    base_url
+}
+
+fn open_url_in_browser(url: &str) {
+    #[cfg(target_os = "macos")]
     let res = ProcessCommand::new("open")
-        .arg(&url)
+        .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -114,7 +223,7 @@ fn launch_app() {
 
     #[cfg(target_os = "windows")]
     let res = ProcessCommand::new("cmd")
-        .args(["/C", "start", "", &url])
+        .args(["/C", "start", "", url])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -122,7 +231,7 @@ fn launch_app() {
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let res = ProcessCommand::new("xdg-open")
-        .arg(&url)
+        .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

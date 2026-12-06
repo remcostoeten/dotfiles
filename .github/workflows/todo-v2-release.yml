@@ -1,0 +1,98 @@
+name: todo-v2 Release Bundles
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "todo-v2-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-bundles:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: macos
+          - platform: ubuntu-22.04
+            target: linux
+          - platform: windows-latest
+            target: windows
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux WebKitGTK / AppImage prerequisites
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libasound2-dev \
+            libdbus-1-dev \
+            pkg-config
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/todo-v2/web/pnpm-lock.yaml
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Web dependencies
+        working-directory: apps/todo-v2/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Build CLI, daemon & tray release binaries
+        working-directory: apps/todo-v2
+        run: cargo build --release --workspace
+
+      - name: Build Tauri v2 desktop bundles
+        uses: tauri-apps/tauri-action@v0
+        with:
+          projectPath: apps/todo-v2
+          tauriScript: pnpm --dir web dlx @tauri-apps/cli
+          args: --verbose
+
+      - name: Package CLI, daemon & tray archive (Unix)
+        if: matrix.target != 'windows'
+        working-directory: apps/todo-v2
+        run: |
+          mkdir -p dist-cli
+          cp target/release/todo target/release/todod target/release/todo-tray dist-cli/
+          tar -czf "todo-v2-cli-${{ matrix.target }}.tar.gz" -C dist-cli .
+
+      - name: Package CLI, daemon & tray archive (Windows)
+        if: matrix.target == 'windows'
+        working-directory: apps/todo-v2
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist-cli | Out-Null
+          Copy-Item target/release/todo.exe, target/release/todod.exe, target/release/todo-tray.exe dist-cli/
+          Compress-Archive -Path dist-cli/* -DestinationPath "todo-v2-cli-windows.zip" -Force
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: todo-v2-${{ matrix.target }}
+          path: |
+            apps/todo-v2/todo-v2-cli-*.tar.gz
+            apps/todo-v2/todo-v2-cli-*.zip
+            apps/todo-v2/src-tauri/target/release/bundle/**

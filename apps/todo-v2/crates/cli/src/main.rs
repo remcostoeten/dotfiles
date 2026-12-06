@@ -458,6 +458,12 @@ enum DaemonCmd {
         /// Also install the graphical system tray service / autostart entry
         #[arg(long)]
         with_tray: bool,
+        /// Enable HTTP/WebSocket transport on the installed daemon (defaults to 127.0.0.1:4193)
+        #[arg(long, num_args = 0..=1, default_missing_value = "127.0.0.1:4193")]
+        http: Option<String>,
+        /// Optional static Web UI directory served on `/` when `--http` is enabled
+        #[arg(long)]
+        static_dir: Option<std::path::PathBuf>,
         /// Print generated service files without writing or enabling them
         #[arg(long)]
         dry_run: bool,
@@ -473,6 +479,12 @@ enum DaemonCmd {
         /// Also start todo-tray
         #[arg(long)]
         with_tray: bool,
+        /// Enable HTTP/WebSocket transport when starting detached (defaults to 127.0.0.1:4193)
+        #[arg(long, num_args = 0..=1, default_missing_value = "127.0.0.1:4193")]
+        http: Option<String>,
+        /// Optional static Web UI directory served on `/`
+        #[arg(long)]
+        static_dir: Option<std::path::PathBuf>,
     },
     /// Stop todod (and optionally todo-tray)
     Stop {
@@ -609,9 +621,26 @@ fn run() -> Result<(), String> {
         }
 
         CliCommand::Daemon { action } => match action.unwrap_or(DaemonCmd::Status) {
-            DaemonCmd::Install { with_tray, dry_run } => service::install(with_tray, dry_run),
+            DaemonCmd::Install {
+                with_tray,
+                http,
+                static_dir,
+                dry_run,
+            } => service::install(
+                with_tray,
+                dry_run,
+                &service::DaemonServiceOptions { http, static_dir },
+            ),
             DaemonCmd::Uninstall { with_tray } => service::uninstall(with_tray),
-            DaemonCmd::Start { with_tray } => service::start(&sock, with_tray),
+            DaemonCmd::Start {
+                with_tray,
+                http,
+                static_dir,
+            } => service::start(
+                &sock,
+                with_tray,
+                &service::DaemonServiceOptions { http, static_dir },
+            ),
             DaemonCmd::Stop { with_tray } => service::stop(&sock, with_tray),
             DaemonCmd::Status => service::status(&sock),
         },
