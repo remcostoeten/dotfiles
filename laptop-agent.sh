@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DOTFILES="${DOTFILES:-$HOME/.config/dotfiles}"
+if [ "$(id -u)" -eq 0 ]; then
+    echo "Run this as your own user, not with sudo." >&2
+    exit 1
+fi
+
+DOTFILES="${DOTFILES:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 AGENTS_MD="$DOTFILES/configs/agents/AGENTS.md"
 SKILLS="$DOTFILES/configs/agents/skills"
 
