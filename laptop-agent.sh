@@ -82,3 +82,4 @@ fi
 agent-desktop permissions || true
 
 log "Done. Start Brave once from the app launcher so it runs with accessibility on."
+log "For the macOS VM, paste $DOTFILES/laptop-macos-vm.prompt.md into an agent session."
