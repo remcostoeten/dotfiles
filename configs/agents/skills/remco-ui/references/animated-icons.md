@@ -1,7 +1,4 @@
----
-name: animated-icons
-description: Add hover animations to app icons (sidebar rows, nav items, toolbar buttons, menu items) the way ~/dev/skriuw does it, from any icon source (lucide, heroicons, tabler, phosphor, Material, Fluent, react-icons, custom SVGs). Each icon rests as its exact static drawing and plays a short one-shot motion on pointerenter of its button, built from named SVG parts and played with the Web Animations API, so nothing is ever drawn on, faded in or animated from zero and the UI never flashes. Several motion options are designed per icon and published in an Artifact where the user plays them, picks one and chooses to keep, rework or redo it. Use this whenever the user wants animated icons, icon hover motion, "animate the sidebar icons", icons that move on hover, icons "like skriuw", or complains that icon animations flash, blink, redraw or pop in on mount or hover, even if they never say skriuw, WAAPI or motion.
----
+Paths in this file start at the skill folder.
 
 # Animated icons
 
@@ -16,7 +13,7 @@ These rules are what make the result feel right. Break one and the flashing come
 - **One shot, on the host.** Play once on `pointerenter` of the enclosing button, link or label, not the glyph. A 16px icon inside a 36px row should animate when the row is hovered. Ignore a second enter while a run is live.
 - **Motion is data, playback is generic.** An icon is a list of named parts plus tracks (keyframes, duration, delay, easing token, origin). One runner turns tracks into Web Animations. No per-icon components, no React state, no re-render on hover, no animation library.
 - **Parts that exist only during motion** (a glint, a ripple) are clipped inside the icon and hidden at rest, and are switched on only while the run is live.
-- **Respect `prefers-reduced-motion`** unless the app has its own animation setting.
+- **Do not add `prefers-reduced-motion` handling** unless the project asks for it. This follows the motion rules in `SKILL.md`.
 
 ## What is bundled
 

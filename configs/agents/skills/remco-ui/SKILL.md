@@ -1,6 +1,6 @@
 ---
 name: remco-ui
-description: Remco's standing UI decisions: Tailwind-only styling, recolouring instead of rings and outlines for states, motion and icon animation rules, inline interactions instead of dialogs, keyboard reachability, instant feedback, copy that does not read as AI, and plain showcases. Use when building or reviewing UI, components, styling, animations, icons, copy or demo pages in any of his projects, next to impeccable, frontend-design and animate. Project instructions and project memories override it.
+description: "Remco's standing UI decisions: Tailwind-only styling, a cnfast `cn` for class names (asks to migrate from tailwind-merge, clsx or classnames), recolouring instead of rings and outlines for states, motion rules, animated icons that move on hover without flashing, inline interactions instead of dialogs, keyboard reachability, instant feedback, copy that does not read as AI, and plain showcases. Use when building or reviewing UI, components, styling, animations, icons, copy or demo pages in any of his projects, and whenever icon animations flash, blink or redraw on hover. Works next to impeccable, frontend-design and animate. Project instructions and project memories override it."
 ---
 
 # Remco UI
@@ -12,8 +12,18 @@ These are decisions he has repeated across projects. Where a project memory says
 - Style with Tailwind v4 utilities inline in the markup or JSX. No component stylesheets and no `@apply`.
 - CSS files hold only what utilities cannot express: pseudo-elements, `@keyframes`, scoped custom properties, selectors that reach descendants or states, long gradients. A class that restates utilities is "useless css".
 - Reuse the project's design tokens first. When a value has no token, take the nearest token or the 4px Tailwind step. Never hardcode.
-- Compose class names with the helper the project already has. Where that is cnfast, register new theme tokens in its config when you add them to the theme.
+- When the theme defines no text sizes, Tailwind's own scale (`text-xs`, `text-sm` and up) is the named scale. Do not add sizes to the theme unless he asks. `text-xs` to `text-9xl` also set a line height, so check elements without a `leading-*` class. In the summary, give the mapping, name the sizes that collapsed into one step, and list any box that had to grow.
 - Component files are kebab-case. A component's main props type is `Props`.
+
+### Class names
+
+- Compose class names with one `cn` built on cnfast, exported from a single `cn.ts` where the project keeps shared helpers.
+- When the project composes classes with `tailwind-merge`, `clsx` or `classnames`, ask once whether to migrate to cnfast. Explain why: cnfast has the same API and gives byte-identical output to `clsx` + `tailwind-merge`, it runs faster, and `createCn` keeps the merge config in one file. On a yes, run `npx cnfast migrate`, create `cn.ts` with `createCn`, and point every import at it. On a no, keep the existing helper.
+  - The question is due in any task that edits class names there, even when the helper itself stays untouched. Look at what `cn` imports before the first edit.
+  - Do not hold up the task for the answer. Finish it with the existing helper and end the summary with the question. Ask first only when the task changes the helper or its merge config.
+  - Never migrate without a yes, and keep the migration out of the diff of the original task.
+  - Save the answer in the project memory and do not ask again in that project.
+- When `cn` merges Tailwind classes (cnfast or `tailwind-merge`) and the theme adds a name behind a prefix Tailwind already uses (`text-*` sizes, `rounded-*`, `grid-cols-*`, `shadow-*`), register it in the merge config: `extend.theme` for sizes and radii, `extend.classGroups` for named templates. Use `createCn` with cnfast and `extendTailwindMerge` with tailwind-merge. Without that, the merger reads `text-body` as a colour and drops it next to `text-muted`. Add the name to `cn` in the same change that adds it to the theme.
 
 ## States
 
@@ -30,6 +40,7 @@ These are decisions he has repeated across projects. Where a project memory says
 - Icon animations never start from nothing. No draw-in from zero, no `scale(0)`, no whole-glyph opacity 0. Part of the shape stays visible on the first frame, draws start around 60% visible and scale-ins at 0.45 or more. Shapes that become unrecognisable when partly drawn get a transform animation.
 - Icon hover animations must not feel rushed. Use a softer curve such as `cubic-bezier(0.45, 0, 0.15, 1)` and roughly 600 to 1100 ms.
 - Build a showcase or demo plain: one view he can drag, still images with one sentence each, and the facts. No scroll-driven or cinematic camera work, no Next and Back steppers, no autoplay, unless he asks for it.
+- For icons that move on hover, read `references/animated-icons.md` first. It has the contract, recipes, templates and checks.
 
 ## Interaction
 
