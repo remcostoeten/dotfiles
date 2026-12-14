@@ -145,6 +145,12 @@ all_commands_installed() {
     done
 }
 
+font_present() {
+    local name="$1" glob="$2"
+    find "$HOME/.local/share/fonts" /usr/share/fonts -iname "$glob" -print -quit 2>/dev/null | grep -q . && return 0
+    fc-list 2>/dev/null | grep -qi "$name"
+}
+
 all_fonts_installed() {
     local font_name
 
@@ -1043,14 +1049,14 @@ install_all_fonts() {
         ["Geist"]="Geist"
         ["Inter"]="Inter"
         ["JetBrains Mono"]="JetBrainsMono"
-        ["IBM Plex Mono"]="ibm-plex-mono"
+        ["IBM Plex Mono"]="IBMPlexMono"
         ["Hack"]="Hack"
     )
     
     echo -e "${CYAN}━━━ Font Check ━━━${NC}"
     
     for font_name in "${!font_checks[@]}"; do
-        if fc-list | grep -qi "$font_name"; then
+        if font_present "$font_name" "${font_checks[$font_name]}*"; then
             fonts_skipped+=("$font_name")
             echo -e "  ${GREEN}✓${NC} $font_name (exists)"
         else
@@ -1072,61 +1078,61 @@ install_all_fonts() {
     
     local pids=()
     
-    if ! fc-list | grep -qi "ComicShannsMono"; then
+    if ! font_present "ComicShannsMono" "ComicShannsMono*"; then
         (
             local zip_path="/tmp/ComicShannsMono.zip"
             curl -fL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/ComicShannsMono.zip" -o "$zip_path" 2>/dev/null
-            unzip -o "$zip_path" -d "$font_dir/NerdFonts" 2>/dev/null
+            unzip -qn "$zip_path" -d "$font_dir/NerdFonts" 2>/dev/null
             rm -f "$zip_path"
         ) &
         pids+=($!)
     fi
     
-    if ! fc-list | grep -qi "Geist"; then
+    if ! font_present "Geist" "Geist*"; then
         (
             local zip_path="/tmp/geist-font.zip"
             curl -fL "https://github.com/vercel/geist-font/releases/download/1.8.0/geist-font-1.8.0.zip" -o "$zip_path" 2>/dev/null
-            unzip -o "$zip_path" -d "$font_dir" 2>/dev/null
+            unzip -qn "$zip_path" -d "$font_dir" 2>/dev/null
             rm -f "$zip_path"
         ) &
         pids+=($!)
     fi
     
-    if ! fc-list | grep -qi "Inter"; then
+    if ! font_present "Inter" "Inter*"; then
         (
             local zip_path="/tmp/Inter.zip"
             curl -fL "https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip" -o "$zip_path" 2>/dev/null
-            unzip -o "$zip_path" -d "$font_dir" 2>/dev/null
+            unzip -qn "$zip_path" -d "$font_dir" 2>/dev/null
             rm -f "$zip_path"
         ) &
         pids+=($!)
     fi
     
-    if ! fc-list | grep -qi "JetBrains Mono"; then
+    if ! font_present "JetBrains Mono" "JetBrainsMono*"; then
         (
             local zip_path="/tmp/jetbrains-mono.zip"
             curl -fL "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip" -o "$zip_path" 2>/dev/null
-            unzip -o "$zip_path" -d "$font_dir" 2>/dev/null
+            unzip -qn "$zip_path" -d "$font_dir" 2>/dev/null
             rm -f "$zip_path"
         ) &
         pids+=($!)
     fi
     
-    if ! fc-list | grep -qi "IBM Plex Mono"; then
+    if ! font_present "IBM Plex Mono" "IBMPlexMono*"; then
         (
             local zip_path="/tmp/ibm-plex-mono.zip"
             curl -fL "https://github.com/IBM/plex/releases/download/%40ibm/plex-mono%401.1.0/ibm-plex-mono.zip" -o "$zip_path" 2>/dev/null
-            unzip -o "$zip_path" -d "$font_dir" 2>/dev/null
+            unzip -qn "$zip_path" -d "$font_dir" 2>/dev/null
             rm -f "$zip_path"
         ) &
         pids+=($!)
     fi
     
-    if ! fc-list | grep -qi "Hack"; then
+    if ! font_present "Hack" "Hack*Nerd*"; then
         (
             local zip_path="/tmp/Hack.zip"
             curl -fL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Hack.zip" -o "$zip_path" 2>/dev/null
-            unzip -o "$zip_path" -d "$font_dir/NerdFonts" 2>/dev/null
+            unzip -qn "$zip_path" -d "$font_dir/NerdFonts" 2>/dev/null
             rm -f "$zip_path"
         ) &
         pids+=($!)
