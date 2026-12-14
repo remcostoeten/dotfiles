@@ -12,9 +12,12 @@
   --focus: #3f3f46;
   --text: #e4e4e7;
   --muted: #a1a1aa;
+  --faint: #71717a;
   --on: #e4e4e7;
   --on-text: #111113;
   --bad: #f87171;
+  --accent: #f59e0b;
+  --win: #4ade80;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -28,7 +31,7 @@ body {
 header {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   padding: 8px 12px;
   background: var(--bar);
   overflow-x: auto;
@@ -39,11 +42,12 @@ h1 {
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
-  max-width: 28ch;
+  max-width: 24ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .group { display: flex; gap: 2px; padding: 2px; background: var(--bg); border-radius: 8px; flex: none; }
+.group:empty { display: none; }
 .spacer { flex: 1; }
 button {
   appearance: none;
@@ -64,11 +68,15 @@ button[aria-pressed="true"] { background: var(--on); color: var(--on-text); }
 button[aria-pressed="true"]:focus-visible { background: #ffffff; }
 button .meta { margin-left: 6px; opacity: 0.65; font-variant-numeric: tabular-nums; }
 button.failed { color: var(--bad); }
-main { flex: 1; min-height: 0; display: flex; }
+button.running .meta { color: var(--accent); opacity: 1; }
+button.won { color: var(--win); }
+button.won[aria-pressed="true"] { color: #14532d; }
+.layout { flex: 1; min-height: 0; display: flex; }
+main { flex: 1; min-width: 0; display: flex; }
 .pane { display: none; flex: 1; min-width: 0; flex-direction: column; }
 .pane.shown { display: flex; }
 main.all { overflow-x: auto; gap: 1px; }
-main.all .pane { display: flex; flex: 1 0 var(--col, 520px); }
+main.all .pane.in-round { display: flex; flex: 1 0 var(--col, 520px); }
 .pane h2 {
   display: none;
   margin: 0;
@@ -77,10 +85,16 @@ main.all .pane { display: flex; flex: 1 0 var(--col, 520px); }
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+  cursor: pointer;
 }
+.pane h2:hover { color: var(--text); }
 main.all .pane h2 { display: block; }
-.frame { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--bg); }
+main.all .pane.focused h2 { color: var(--text); background: var(--raised); }
+.frame { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; background: var(--bg); overflow: auto; }
 iframe { width: 100%; max-width: var(--width, none); height: 100%; border: 0; background: #ffffff; }
+.frame img { max-width: min(100%, var(--width, 100%)); height: auto; }
+.wait { margin: auto; color: var(--faint); font-variant-numeric: tabular-nums; text-align: center; }
+.wait strong { display: block; color: var(--accent); font-weight: 600; font-size: 15px; margin-bottom: 4px; }
 pre {
   margin: 0;
   padding: 24px;
@@ -90,109 +104,677 @@ pre {
   font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
   white-space: pre-wrap;
 }
+aside {
+  display: none;
+  flex: none;
+  width: 360px;
+  flex-direction: column;
+  background: var(--bar);
+  min-height: 0;
+}
+body.panel aside { display: flex; }
+.scroll { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 16px; }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; background: var(--bg); }
+.card.current { background: #1f1f23; }
+.card h3 { margin: 0; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.card h3 span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.stars button { padding: 2px 4px; font-size: 16px; line-height: 1; color: var(--focus); }
+.stars button.lit { color: var(--accent); }
+.stars button:hover { background: transparent; color: var(--text); }
+.pick[aria-pressed="true"] { background: var(--win); color: #052e16; }
+textarea, input[type="text"] {
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+  outline: none;
+}
+textarea:focus, input[type="text"]:focus { background: var(--focus); }
+textarea::placeholder, input::placeholder { color: var(--faint); }
+.element { display: flex; flex-direction: column; gap: 4px; }
+.element code { font: 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); word-break: break-word; }
+.element .row { flex-wrap: nowrap; }
+.label { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em; }
+.foot { flex: none; display: flex; gap: 8px; align-items: center; padding: 12px; background: var(--bar); }
+.foot .primary { background: var(--on); color: var(--on-text); }
+.foot .primary:hover, .foot .primary:focus-visible { background: #ffffff; }
+.status { color: var(--muted); font-size: 12px; }
+.hint { color: var(--faint); font-size: 12px; margin: 0; }
+.picking iframe { cursor: crosshair; }
+body.picking #pickButton { background: var(--accent); color: var(--on-text); }
 </style>
 </head>
 <body>
 <header>
   <h1>__TITLE__</h1>
+  <div class="group" id="rounds"></div>
   <div class="group" id="tabs"></div>
   <div class="spacer"></div>
   <div class="group" id="widths"></div>
+  <div class="group">
+    <button type="button" id="blindButton" aria-pressed="false" title="Hide model names until you pick a winner (b)">Blind</button>
+    <button type="button" id="panelButton" aria-pressed="false" title="Feedback (f)">Feedback</button>
+  </div>
 </header>
-<main id="stage"></main>
-<script id="data" type="application/json">__DATA__</script>
+<div class="layout">
+  <main id="stage"></main>
+  <aside>
+    <div class="scroll" id="panel"></div>
+    <div class="foot">
+      <button type="button" class="primary" id="copyButton">Copy feedback</button>
+      <span class="status" id="copyStatus"></span>
+    </div>
+  </aside>
+</div>
 <script>
-const variants = JSON.parse(document.getElementById('data').textContent)
 const stage = document.getElementById('stage')
-const tabs = document.getElementById('tabs')
-const widths = document.getElementById('widths')
+const roundsBar = document.getElementById('rounds')
+const tabsBar = document.getElementById('tabs')
+const widthsBar = document.getElementById('widths')
+const panel = document.getElementById('panel')
+const blindButton = document.getElementById('blindButton')
+const panelButton = document.getElementById('panelButton')
+const copyButton = document.getElementById('copyButton')
+const copyStatus = document.getElementById('copyStatus')
+const runDir = decodeURIComponent(location.pathname.replace(/\/[^/]*$/, ''))
+const storeKey = `design-shootout:${runDir}`
 const presets = [
   { label: 'Full', value: 'none' },
   { label: '1024', value: '1024px' },
   { label: '768', value: '768px' },
   { label: '390', value: '390px' },
 ]
-const panes = []
-const tabButtons = []
-let current = 0
 
-function describe(variant) {
-  if (!variant.ok) return 'failed'
-  const speed = variant.fast === 'on' ? 'fast' : 'standard'
-  return `${variant.seconds}s ${speed}`
+let state = null
+let roundIndex = -1
+let view = null
+let focusedId = null
+let picking = false
+let signature = ''
+const panes = new Map()
+const requested = new Set()
+
+function readStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    return
+  }
+}
+
+const feedback = readStorage(storeKey, { rounds: {} })
+let blind = readStorage('design-shootout:blind', false)
+
+function roundFeedback(n) {
+  feedback.rounds[n] ??= { general: '', designs: {} }
+  return feedback.rounds[n]
+}
+
+function designFeedback(n, id) {
+  const round = roundFeedback(n)
+  round.designs[id] ??= { stars: 0, note: '', winner: false, elements: [] }
+  return round.designs[id]
+}
+
+function persist() {
+  writeStorage(storeKey, feedback)
+}
+
+function currentRound() {
+  return state.rounds[roundIndex]
+}
+
+function pathOf(round, id) {
+  return round.dir ? `${round.dir}/${id}` : id
+}
+
+function hash(text) {
+  let value = 2166136261
+  for (const char of text) value = Math.imul(value ^ char.charCodeAt(0), 16777619)
+  return value >>> 0
+}
+
+function revealed(round) {
+  const designs = roundFeedback(round.n).designs
+  return Object.values(designs).some((design) => design.winner)
+}
+
+function hidden(round) {
+  return blind && !revealed(round)
+}
+
+function ordered(round) {
+  const list = [...round.variants]
+  if (!hidden(round)) return list
+  const seed = String(state.blindSeed ?? runDir) + round.n
+  return list.sort((a, b) => hash(seed + a.id) - hash(seed + b.id))
+}
+
+function nameOf(round, variant) {
+  if (variant.id === 'original') return 'Original'
+  if (!hidden(round)) return variant.label
+  const index = ordered(round).findIndex((item) => item.id === variant.id)
+  return `Design ${String.fromCharCode(65 + index)}`
+}
+
+function elapsed(variant) {
+  return Math.max(0, Math.round(Date.now() / 1000 - variant.started))
+}
+
+function describe(round, variant) {
+  if (variant.id === 'original') return ''
+  if (variant.status === 'running') return `${elapsed(variant)}s`
+  if (variant.status === 'failed') return 'failed'
+  if (hidden(round)) return ''
+  return `${variant.seconds}s ${variant.fast === 'on' ? 'fast' : 'standard'}`
+}
+
+function tabList() {
+  const round = currentRound()
+  const list = state.original ? [{ id: 'original', status: 'ok' }] : []
+  return list.concat(ordered(round))
 }
 
 function addButton(parent, label, meta, onPress) {
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = label
-  if (meta) {
-    const span = document.createElement('span')
-    span.className = 'meta'
-    span.textContent = meta
-    button.append(span)
-  }
+  const span = document.createElement('span')
+  span.className = 'meta'
+  span.textContent = meta
+  if (meta) button.append(span)
   button.setAttribute('aria-pressed', 'false')
   button.addEventListener('click', onPress)
   parent.append(button)
   return button
 }
 
-function buildPane(variant) {
-  const pane = document.createElement('section')
-  pane.className = 'pane'
-  const heading = document.createElement('h2')
-  heading.textContent = `${variant.label} · ${describe(variant)}`
-  const frame = document.createElement('div')
-  frame.className = 'frame'
-  if (variant.ok) {
-    const iframe = document.createElement('iframe')
-    iframe.title = variant.label
-    iframe.srcdoc = variant.html
-    frame.append(iframe)
-  } else {
+function setFrameContent(pane, round, variant) {
+  const frame = pane.querySelector('.frame')
+  if (variant.status === 'running') {
+    if (pane.dataset.state !== 'running') {
+      frame.replaceChildren()
+      const wait = document.createElement('div')
+      wait.className = 'wait'
+      frame.append(wait)
+    }
+    const wait = frame.querySelector('.wait')
+    wait.innerHTML = ''
+    const strong = document.createElement('strong')
+    strong.textContent = `${elapsed(variant)}s`
+    wait.append(strong, document.createTextNode(`${nameOf(round, variant)} is designing`))
+  } else if (variant.status === 'failed' && pane.dataset.state !== 'failed') {
     const pre = document.createElement('pre')
     pre.textContent = variant.error
-    frame.append(pre)
+    frame.replaceChildren(pre)
+  } else if (variant.status === 'ok' && pane.dataset.state !== 'ok') {
+    const iframe = document.createElement('iframe')
+    iframe.title = variant.label
+    iframe.dataset.path = pane.dataset.path
+    iframe.addEventListener('load', () => attachPicker(iframe))
+    frame.replaceChildren(iframe)
+    requestHtml(pane.dataset.path, variant.seconds)
   }
-  pane.append(heading, frame)
-  stage.append(pane)
+  pane.dataset.state = variant.status
+}
+
+function ensurePane(round, variant) {
+  const path = variant.id === 'original' ? 'original' : pathOf(round, variant.id)
+  let pane = panes.get(path)
+  if (!pane) {
+    pane = document.createElement('section')
+    pane.className = 'pane'
+    pane.dataset.path = path
+    pane.dataset.id = variant.id
+    const heading = document.createElement('h2')
+    heading.addEventListener('click', () => focusDesign(variant.id))
+    const frame = document.createElement('div')
+    frame.className = 'frame'
+    pane.append(heading, frame)
+    stage.append(pane)
+    panes.set(path, pane)
+  }
   return pane
 }
 
-function show(index) {
-  current = index
-  const all = index === variants.length
+function buildOriginal(pane) {
+  if (pane.dataset.state) return
+  pane.dataset.state = 'ok'
+  const frame = pane.querySelector('.frame')
+  const original = state.original
+  if (original.kind === 'image') {
+    const image = document.createElement('img')
+    image.src = original.src
+    image.alt = 'Original design'
+    frame.append(image)
+    return
+  }
+  const iframe = document.createElement('iframe')
+  iframe.title = 'Original'
+  iframe.dataset.path = 'original'
+  if (original.kind === 'url') {
+    iframe.src = original.src
+  } else {
+    iframe.addEventListener('load', () => attachPicker(iframe))
+    requestHtml('original', 0)
+  }
+  frame.append(iframe)
+}
+
+function requestHtml(path, version) {
+  const key = `${path}:${version}`
+  if (requested.has(key)) return
+  requested.add(key)
+  const script = document.createElement('script')
+  script.src = `${path}/index.js?v=${version}`
+  const done = () => {
+    script.remove()
+    requested.delete(key)
+  }
+  script.addEventListener('load', done)
+  script.addEventListener('error', done)
+  document.head.append(script)
+}
+
+window.shootoutHtml = (path, html) => {
+  const iframe = stage.querySelector(`iframe[data-path="${CSS.escape(path)}"]`)
+  if (iframe) iframe.srcdoc = html
+}
+
+function renderStage() {
+  const round = currentRound()
+  const all = view === 'all'
   stage.classList.toggle('all', all)
-  panes.forEach((pane, at) => pane.classList.toggle('shown', all || at === index))
-  tabButtons.forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)))
+  const visible = new Set()
+  for (const variant of tabList()) {
+    const pane = ensurePane(round, variant)
+    if (variant.id === 'original') buildOriginal(pane)
+    else setFrameContent(pane, round, variant)
+    visible.add(pane)
+    pane.querySelector('h2').textContent = [nameOf(round, variant), describe(round, variant)].filter(Boolean).join(' · ')
+  }
+  for (const pane of panes.values()) {
+    const inRound = visible.has(pane)
+    pane.classList.toggle('in-round', inRound)
+    pane.classList.toggle('shown', inRound && (all || pane.dataset.id === view))
+    pane.classList.toggle('focused', inRound && pane.dataset.id === focusedId)
+  }
+  const order = tabList().map((variant) => panes.get(variant.id === 'original' ? 'original' : pathOf(round, variant.id)))
+  const current = Array.from(stage.children).filter((pane) => visible.has(pane))
+  if (order.some((pane, index) => current[index] !== pane)) stage.append(...order)
+}
+
+function renderHeader() {
+  roundsBar.replaceChildren()
+  if (state.rounds.length > 1) {
+    state.rounds.forEach((round, index) => {
+      const button = addButton(roundsBar, `Round ${round.n}`, '', () => showRound(index))
+      button.setAttribute('aria-pressed', String(index === roundIndex))
+    })
+  }
+  tabsBar.replaceChildren()
+  const round = currentRound()
+  tabList().forEach((variant, index) => {
+    const meta = variant.id === 'original' ? '' : describe(round, variant)
+    const button = addButton(tabsBar, `${index + 1} ${nameOf(round, variant)}`, meta, () => show(variant.id))
+    button.dataset.id = variant.id
+    if (variant.status === 'failed') button.classList.add('failed')
+    if (variant.status === 'running') button.classList.add('running')
+    if (variant.id !== 'original' && designFeedback(round.n, variant.id).winner) button.classList.add('won')
+    button.setAttribute('aria-pressed', String(view === variant.id))
+  })
+  const allButton = addButton(tabsBar, '0 All', '', () => show('all'))
+  allButton.setAttribute('aria-pressed', String(view === 'all'))
+  blindButton.setAttribute('aria-pressed', String(blind))
+  panelButton.setAttribute('aria-pressed', String(document.body.classList.contains('panel')))
+}
+
+function tickRunning() {
+  if (!state) return
+  const round = currentRound()
+  const list = tabList()
+  for (const button of tabsBar.querySelectorAll('button.running')) {
+    const variant = list.find((item) => item.id === button.dataset.id)
+    const meta = button.querySelector('.meta')
+    if (variant && meta) meta.textContent = describe(round, variant)
+  }
+  for (const variant of list) {
+    if (variant.status !== 'running') continue
+    const pane = panes.get(pathOf(round, variant.id))
+    if (pane) setFrameContent(pane, round, variant)
+  }
+}
+
+function textField(tag, value, placeholder, onInput) {
+  const field = document.createElement(tag)
+  if (tag === 'input') field.type = 'text'
+  if (tag === 'textarea') field.rows = 2
+  field.value = value
+  field.placeholder = placeholder
+  field.addEventListener('input', () => {
+    onInput(field.value)
+    persist()
+  })
+  return field
+}
+
+function designCard(round, variant) {
+  const entry = designFeedback(round.n, variant.id)
+  const card = document.createElement('div')
+  card.className = 'card'
+  if (variant.id === focusedId) card.classList.add('current')
+  const title = document.createElement('h3')
+  const name = document.createElement('span')
+  name.textContent = nameOf(round, variant)
+  title.append(name)
+  card.append(title)
+
+  if (variant.id !== 'original') {
+    const stars = document.createElement('div')
+    stars.className = 'row stars'
+    for (let value = 1; value <= 5; value += 1) {
+      const star = addButton(stars, '★', '', () => {
+        entry.stars = entry.stars === value ? 0 : value
+        persist()
+        renderPanel()
+      })
+      star.title = `${value} star${value > 1 ? 's' : ''}`
+      star.classList.toggle('lit', value <= entry.stars)
+      star.removeAttribute('aria-pressed')
+    }
+    const pick = addButton(title, entry.winner ? 'Winner' : 'Pick', '', () => {
+      entry.winner = !entry.winner
+      persist()
+      renderAll()
+    })
+    pick.className = 'pick'
+    pick.setAttribute('aria-pressed', String(entry.winner))
+    card.append(stars)
+  }
+
+  card.append(textField('textarea', entry.note, 'What works, what does not', (value) => { entry.note = value }))
+
+  entry.elements.forEach((element, index) => {
+    const block = document.createElement('div')
+    block.className = 'element'
+    const code = document.createElement('code')
+    code.textContent = element.selector
+    const row = document.createElement('div')
+    row.className = 'row'
+    row.append(textField('input', element.note, 'About this element', (value) => { element.note = value }))
+    addButton(row, 'Remove', '', () => {
+      entry.elements.splice(index, 1)
+      persist()
+      renderPanel()
+    }).removeAttribute('aria-pressed')
+    block.append(code, row)
+    card.append(block)
+  })
+  return card
+}
+
+function renderPanel() {
+  if (!state || !document.body.classList.contains('panel')) return
+  const round = currentRound()
+  const active = document.activeElement
+  const keepFocus = active && panel.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')
+  if (keepFocus) return
+  panel.replaceChildren()
+  if (round.n > 1) {
+    const hint = document.createElement('p')
+    hint.className = 'hint'
+    const from = round.from?.length ? `built on ${round.from.join(', ')}` : 'started fresh'
+    hint.textContent = `Round ${round.n}, ${from}.`
+    panel.append(hint)
+  }
+  const pickRow = document.createElement('div')
+  pickRow.className = 'row'
+  const pickButton = addButton(pickRow, 'Select element', '', () => setPicking(!picking))
+  pickButton.id = 'pickButton'
+  pickButton.removeAttribute('aria-pressed')
+  const pickHint = document.createElement('span')
+  pickHint.className = 'hint'
+  pickHint.textContent = picking ? 'Click a part of a design. Esc cancels.' : 'or press e'
+  pickRow.append(pickHint)
+  panel.append(pickRow)
+
+  const designs = tabList().filter((variant) => variant.status === 'ok')
+  const shown = view === 'all' ? designs : designs.filter((variant) => variant.id === view)
+  for (const variant of shown) panel.append(designCard(round, variant))
+
+  const general = document.createElement('div')
+  general.className = 'card'
+  const label = document.createElement('span')
+  label.className = 'label'
+  label.textContent = 'Overall'
+  const entry = roundFeedback(round.n)
+  general.append(label, textField('textarea', entry.general, 'Direction for the next round', (value) => { entry.general = value }))
+  panel.append(general)
+}
+
+function renderAll() {
+  renderHeader()
+  renderStage()
+  renderPanel()
+}
+
+function show(id) {
+  view = id
+  if (id !== 'all') focusedId = id
+  renderAll()
+}
+
+function focusDesign(id) {
+  focusedId = id
+  if (!document.body.classList.contains('panel')) togglePanel()
+  renderAll()
+}
+
+function showRound(index) {
+  roundIndex = index
+  const ids = tabList().map((variant) => variant.id)
+  if (view !== 'all' && !ids.includes(view)) view = ids[0] ?? 'all'
+  renderAll()
 }
 
 function setWidth(index) {
   stage.style.setProperty('--width', presets[index].value)
-  Array.from(widths.children).forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)))
+  Array.from(widthsBar.children).forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)))
 }
 
-variants.forEach((variant, index) => {
-  panes.push(buildPane(variant))
-  const button = addButton(tabs, `${index + 1} ${variant.label}`, describe(variant), () => show(index))
-  if (!variant.ok) button.classList.add('failed')
-  tabButtons.push(button)
-})
-tabButtons.push(addButton(tabs, '0 All', '', () => show(variants.length)))
-presets.forEach((preset, index) => addButton(widths, preset.label, '', () => setWidth(index)))
+function togglePanel() {
+  document.body.classList.toggle('panel')
+  renderHeader()
+  renderPanel()
+}
 
-document.addEventListener('keydown', (event) => {
+function describeElement(element) {
+  const parts = []
+  let node = element
+  while (node && node.nodeType === 1 && node.tagName !== 'BODY' && parts.length < 4) {
+    let part = node.tagName.toLowerCase()
+    if (node.id) part += `#${node.id}`
+    const classes = Array.from(node.classList).filter((name) => !name.startsWith('shootout')).slice(0, 2)
+    if (classes.length) part += `.${classes.join('.')}`
+    parts.unshift(part)
+    node = node.parentElement
+  }
+  const text = (element.innerText || element.getAttribute('aria-label') || element.getAttribute('alt') || '').trim().replace(/\s+/g, ' ')
+  const snippet = text ? ` "${text.length > 50 ? `${text.slice(0, 50)}…` : text}"` : ''
+  return parts.join(' > ') + snippet
+}
+
+function attachPicker(iframe) {
+  const doc = iframe.contentDocument
+  if (!doc || doc.documentElement.dataset.shootoutPicker) return
+  doc.documentElement.dataset.shootoutPicker = 'on'
+  const overlay = doc.createElement('div')
+  overlay.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;background:rgb(245 158 11 / 0.28);display:none;border-radius:2px'
+  doc.documentElement.append(overlay)
+  doc.addEventListener('mousemove', (event) => {
+    if (!picking) {
+      overlay.style.display = 'none'
+      return
+    }
+    const rect = event.target.getBoundingClientRect()
+    Object.assign(overlay.style, {
+      display: 'block',
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+    })
+  }, true)
+  doc.addEventListener('click', (event) => {
+    if (!picking) return
+    event.preventDefault()
+    event.stopPropagation()
+    overlay.style.display = 'none'
+    const pane = iframe.closest('.pane')
+    const id = pane.dataset.id
+    const round = currentRound()
+    designFeedback(round.n, id).elements.push({ selector: describeElement(event.target), note: '' })
+    persist()
+    focusedId = id
+    setPicking(false)
+    if (!document.body.classList.contains('panel')) togglePanel()
+    renderAll()
+    const inputs = panel.querySelectorAll('.card.current input[type="text"]')
+    inputs[inputs.length - 1]?.focus()
+  }, true)
+  doc.addEventListener('keydown', (event) => handleKey(event), true)
+}
+
+function setPicking(value) {
+  picking = value
+  document.body.classList.toggle('picking', picking)
+  renderPanel()
+}
+
+function stars(count) {
+  return count ? `${'★'.repeat(count)}${'☆'.repeat(5 - count)}` : ''
+}
+
+function feedbackText() {
+  const round = currentRound()
+  const entry = roundFeedback(round.n)
+  const lines = ['design-shootout feedback', `Run: ${runDir}`, `Round: ${round.n}`, `Title: ${state.title}`, '']
+  const winners = round.variants.filter((variant) => entry.designs[variant.id]?.winner)
+  lines.push('## Winners', '')
+  if (winners.length) winners.forEach((variant) => lines.push(`- ${variant.id}: ${variant.label}`))
+  else lines.push('- none picked')
+  lines.push('', '## Per design', '')
+  const list = (state.original ? [{ id: 'original', label: 'Original' }] : []).concat(round.variants)
+  for (const variant of list) {
+    const design = entry.designs[variant.id]
+    if (!design || (!design.stars && !design.note.trim() && !design.winner && !design.elements.length)) continue
+    const tags = [stars(design.stars), design.winner ? 'winner' : ''].filter(Boolean).join(', ')
+    lines.push(`### ${variant.label} (${variant.id})${tags ? ` ${tags}` : ''}`)
+    if (design.note.trim()) lines.push(design.note.trim())
+    for (const element of design.elements) lines.push(`- \`${element.selector}\`${element.note.trim() ? `: ${element.note.trim()}` : ''}`)
+    lines.push('')
+  }
+  if (entry.general.trim()) lines.push('## Overall', '', entry.general.trim(), '')
+  const from = winners.map((variant) => variant.id).join(',')
+  lines.push('## Next round', '', `shootout --next "${runDir}" --feedback <this text saved as a file>${from ? ` --from ${from}` : ''}`)
+  return lines.join('\n')
+}
+
+async function copyFeedback() {
+  const text = feedbackText()
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    document.body.append(area)
+    area.select()
+    document.execCommand('copy')
+    area.remove()
+  }
+  copyStatus.textContent = 'Copied. Paste it to your agent.'
+  setTimeout(() => { copyStatus.textContent = '' }, 4000)
+}
+
+function handleKey(event) {
   if (event.metaKey || event.ctrlKey || event.altKey) return
-  const count = variants.length + 1
-  if (event.key === 'ArrowRight') show((current + 1) % count)
-  else if (event.key === 'ArrowLeft') show((current + count - 1) % count)
-  else if (event.key === '0') show(variants.length)
-  else if (/^[1-9]$/.test(event.key) && Number(event.key) <= variants.length) show(Number(event.key) - 1)
-})
+  const target = event.target
+  if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.isContentEditable)) {
+    if (event.key === 'Escape') target.blur()
+    return
+  }
+  if (!state) return
+  const ids = tabList().map((variant) => variant.id).concat('all')
+  const at = ids.indexOf(view)
+  if (event.key === 'Escape' && picking) setPicking(false)
+  else if (event.key === 'ArrowRight') show(ids[(at + 1) % ids.length])
+  else if (event.key === 'ArrowLeft') show(ids[(at + ids.length - 1) % ids.length])
+  else if (event.key === '0') show('all')
+  else if (/^[1-9]$/.test(event.key) && Number(event.key) < ids.length) show(ids[Number(event.key) - 1])
+  else if (event.key === 'f') togglePanel()
+  else if (event.key === 'b') toggleBlind()
+  else if (event.key === 'e') {
+    if (!document.body.classList.contains('panel')) togglePanel()
+    setPicking(!picking)
+  } else if (event.key === '[' && roundIndex > 0) showRound(roundIndex - 1)
+  else if (event.key === ']' && roundIndex < state.rounds.length - 1) showRound(roundIndex + 1)
+  else return
+  event.preventDefault()
+}
 
+function toggleBlind() {
+  blind = !blind
+  writeStorage('design-shootout:blind', blind)
+  renderAll()
+}
+
+window.shootoutState = (next) => {
+  const text = JSON.stringify(next)
+  if (text === signature) return
+  signature = text
+  const wasLatest = !state || roundIndex === state.rounds.length - 1
+  state = next
+  if (wasLatest) roundIndex = state.rounds.length - 1
+  const ids = tabList().map((variant) => variant.id)
+  if (view === null || (view !== 'all' && !ids.includes(view))) view = ids.find((id) => id !== 'original') ?? ids[0] ?? 'all'
+  focusedId ??= view === 'all' ? null : view
+  renderAll()
+}
+
+function poll() {
+  const script = document.createElement('script')
+  script.src = `state.js?t=${Date.now()}`
+  const done = () => {
+    script.remove()
+    setTimeout(poll, state?.running ? 1500 : 5000)
+  }
+  script.addEventListener('load', done)
+  script.addEventListener('error', done)
+  document.head.append(script)
+}
+
+presets.forEach((preset, index) => addButton(widthsBar, preset.label, '', () => setWidth(index)))
+blindButton.addEventListener('click', toggleBlind)
+panelButton.addEventListener('click', togglePanel)
+copyButton.addEventListener('click', copyFeedback)
+document.addEventListener('keydown', handleKey)
+setInterval(tickRunning, 1000)
 setWidth(0)
-show(0)
+poll()
 </script>
 </body>
 </html>

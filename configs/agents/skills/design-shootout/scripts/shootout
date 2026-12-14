@@ -3,6 +3,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -13,44 +14,147 @@ from pathlib import Path
 SKILL_DIR = Path(__file__).resolve().parent.parent
 RULES = SKILL_DIR / "references" / "design-rules.md"
 TEMPLATE = SKILL_DIR / "assets" / "compare.html"
+DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "design-shootout"
+PICKS = DATA_HOME / "picks.jsonl"
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg"}
 
 MODELS = {
     "sonnet": {"cli": "claude", "id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5"},
     "opus": {"cli": "claude", "id": "claude-opus-5-5", "label": "Claude Opus 5.5"},
     "fable": {"cli": "claude", "id": "claude-fable-5-2", "label": "Claude Fable 5.2"},
-    "sol": {"cli": "codex", "id": "gpt-6.1-sol", "label": "Codex Sol"},
-    "astra": {"cli": "codex", "id": "gpt-6-astra", "label": "Codex Astra"},
+    "sol": {"cli": "codex", "id": "gpt-6.2-sol", "label": "Codex Sol"},
+    "luna": {"cli": "codex", "id": "gpt-6-luna", "label": "Codex Luna xhigh", "effort": "xhigh", "fast": False},
+    "neon": {"cli": "agy", "id": "gemini-4-neon-medium", "label": "Gemini 4 Neon medium"},
+    "carbon": {"cli": "agy", "id": "gemini-4-carbon-medium", "label": "Gemini 4 Carbon medium"},
+    "hydrogen": {"cli": "agy", "id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen medium"},
+    "argon": {"cli": "agy", "id": "gemini-pro-orchestrator-argon", "label": "Gemini Orchestrator Argon"},
 }
-ALIASES = {"astro": "astra", "all": ",".join(MODELS)}
+BASE_KEYS = list(MODELS)
+GEMINI_EFFORTS = {
+    "neon": ["low", "high", "xhigh"],
+    "carbon": ["low", "high"],
+    "hydrogen": ["low", "high", "xhigh"],
+}
+MODELS.update(
+    {
+        f"{name}-{effort}": {
+            "cli": "agy",
+            "id": f"gemini-4-{name}-{effort}",
+            "label": f"Gemini 4 {name.capitalize()} {effort}",
+        }
+        for name, efforts in GEMINI_EFFORTS.items()
+        for effort in efforts
+    }
+)
+FAMILIES = {"claude": "Claude", "codex": "Codex", "agy": "Gemini"}
 
 
-def parse_models(value):
-    keys = []
-    for raw in ALIASES.get(value, value).split(","):
-        key = ALIASES.get(raw.strip().lower(), raw.strip().lower())
+def slug(text, limit=40):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:limit]
+
+
+def list_codex_models():
+    done = subprocess.run(["codex", "debug", "models"], capture_output=True, text=True, timeout=30)
+    models = json.loads(done.stdout).get("models", [])
+    return {model.get("slug") or model.get("id") for model in models}
+
+
+def list_agy_models():
+    done = subprocess.run(["agy", "models"], capture_output=True, text=True, timeout=30)
+    return {line.split()[0] for line in done.stdout.splitlines() if line.strip() and not line.startswith("Fetching")}
+
+
+def available_models(clis):
+    listers = {"codex": list_codex_models, "agy": list_agy_models}
+    found = {}
+    for cli in clis:
+        if not shutil.which(cli):
+            found[cli] = set()
+            continue
+        try:
+            found[cli] = listers[cli]() if cli in listers else None
+        except (subprocess.SubprocessError, json.JSONDecodeError, OSError, AttributeError):
+            found[cli] = None
+        if found[cli] == set() and shutil.which(cli):
+            found[cli] = None
+    return found
+
+
+def unavailable_reason(key, found):
+    model = MODELS[key]
+    ids = found.get(model["cli"])
+    if not shutil.which(model["cli"]):
+        return f"{model['cli']} is not on PATH"
+    if ids is not None and model["id"] not in ids:
+        return f"{model['id']} is not in the model list of your {FAMILIES[model['cli']]} account"
+    return ""
+
+
+def parse_variants(value):
+    keys = ",".join(BASE_KEYS) if value.strip().lower() == "all" else value
+    variants = []
+    for raw in keys.split(","):
+        raw = raw.strip()
+        if not raw:
+            continue
+        key, _, direction = raw.partition("@")
+        key = key.strip().lower()
+        direction = direction.strip()
         if key not in MODELS:
-            sys.exit(f"shootout: unknown model '{raw}'. Choose from: {', '.join(MODELS)}")
-        if key not in keys:
-            keys.append(key)
-    return keys
+            sys.exit(f"shootout: unknown model '{key}'. Choose from: {', '.join(MODELS)}")
+        variant_id = f"{key}@{slug(direction, 24)}" if direction else key
+        if any(variant["id"] == variant_id for variant in variants):
+            continue
+        label = MODELS[key]["label"] + (f" · {direction}" if direction else "")
+        variants.append({"id": variant_id, "key": key, "direction": direction, "label": label})
+    if not variants:
+        sys.exit("shootout: no models given")
+    return variants
 
 
-def build_prompt(brief, repo, target):
-    return "\n\n".join(
-        [
-            "You are building one HTML prototype for a design comparison. Other models get the same brief, and the results are shown next to each other.",
-            f"Repository to read for context (read only): {repo}",
-            f"Write your result to exactly this file: {target}",
-            "Write the complete file with your file writing tool. When that is impossible, reply with the whole document in a single ```html code block instead.",
-            "Do not ask questions. Make the decisions yourself and finish in one go.",
-            "# Brief",
-            brief.strip(),
-            RULES.read_text().strip(),
-        ]
-    )
+def base_prompt(brief, repo):
+    return [
+        "You are building one HTML prototype for a design comparison. Other models get the same brief, and the results are shown next to each other.",
+        f"Repository to read for context (read only): {repo}",
+        "Write your result to exactly this file: {target}",
+        "Write the complete file with your file writing tool. When that is impossible, reply with the whole document in a single ```html code block instead.",
+        "Do not ask questions. Make the decisions yourself and finish in one go.",
+        "# Brief",
+        brief.strip(),
+    ]
 
 
-def claude_command(model, work):
+def round_section(run, meta, round_):
+    if round_["n"] == 1:
+        return []
+    previous = meta["rounds"][round_["n"] - 2]
+    parts = [
+        f"# Round {round_['n']}",
+        f"The user reviewed the designs of round {previous['n']} and wrote feedback. Make a new version that follows the brief and the feedback. Where they conflict, the feedback wins.",
+    ]
+    sources = [variant for variant in previous["variants"] if variant["id"] in round_.get("from", [])]
+    if sources:
+        lines = [f"- {variant['label']}: {variant_path(run, previous, variant) / 'index.html'}" for variant in sources]
+        parts.append("Read these designs from the previous round first and build on them. They are the ones the user liked:\n" + "\n".join(lines))
+    else:
+        parts.append("The user picked no design to build on. Start fresh from the brief and the feedback.")
+    parts.append("## Feedback\n\n" + round_.get("feedback", "").strip())
+    return parts
+
+
+def build_prompt(run, meta, round_, variant):
+    parts = base_prompt((run / "brief.md").read_text(), meta["repo"])
+    if variant.get("direction"):
+        parts.append(
+            f"# Direction\n\nDesign direction for your version: {variant['direction']}. Commit to it so your version is clearly different from the others."
+        )
+    parts += round_section(run, meta, round_)
+    parts.append(RULES.read_text().strip())
+    return "\n\n".join(parts)
+
+
+def claude_command(model, work, extra_dirs):
+    dirs = [str(work), *map(str, extra_dirs)]
     return [
         "claude",
         "-p",
@@ -65,7 +169,7 @@ def claude_command(model, work):
         "--tools",
         "Read,Glob,Grep,Write,Skill",
         "--add-dir",
-        str(work),
+        *dirs,
         "--allowedTools",
         "Read",
         "Glob",
@@ -85,9 +189,8 @@ def codex_command(model, work):
         "-m",
         model["id"],
         "-c",
-        'model_reasoning_effort="high"',
-        "-c",
-        'service_tier="fast"',
+        f'model_reasoning_effort="{model.get("effort", "high")}"',
+        *(["-c", 'service_tier="fast"'] if model.get("fast", True) else []),
         "-s",
         "workspace-write",
         "-C",
@@ -98,6 +201,33 @@ def codex_command(model, work):
         str(work / "last-message.txt"),
         "-",
     ]
+
+
+def gemini_command(model, repo, prompt, extra_dirs):
+    permissions = {"allow": ["read_file(*)"], "deny": [f"write_file({repo})"]}
+    adds = [arg for path in extra_dirs for arg in ("--add-dir", str(path))]
+    return [
+        "agy",
+        "--model",
+        model["id"],
+        "--mode",
+        "accept-edits",
+        *adds,
+        "--settings",
+        json.dumps({"permissions": permissions}),
+        "--output-format",
+        "json",
+        "-p",
+        prompt,
+    ]
+
+
+def read_gemini_result(stdout):
+    try:
+        final = json.loads(stdout)
+    except json.JSONDecodeError:
+        return stdout
+    return final.get("response") or ""
 
 
 def read_claude_result(stdout):
@@ -121,24 +251,31 @@ def extract_html(text):
     return text[start.start() :] if start else ""
 
 
-def run_model(key, prompt, repo, out, timeout):
-    model = MODELS[key]
-    work = out / key
+def variant_path(run, round_, variant):
+    return run / round_["dir"] / variant["id"] if round_["dir"] else run / variant["id"]
+
+
+def run_model(variant, prompt, repo, work, extra_dirs, timeout):
+    model = MODELS[variant["key"]]
     work.mkdir(parents=True, exist_ok=True)
     target = work / "index.html"
     target.unlink(missing_ok=True)
-    result = {"key": key, "label": model["label"], "ok": False, "fast": "off", "error": ""}
-    if not shutil.which(model["cli"]):
-        result["error"] = f"{model['cli']} is not on PATH"
-        result["seconds"] = 0
-        return result
+    (work / "index.js").unlink(missing_ok=True)
+    result = {"status": "failed", "fast": "off", "error": "", "seconds": 0}
     is_claude = model["cli"] == "claude"
-    command = claude_command(model, work) if is_claude else codex_command(model, work)
+    is_gemini = model["cli"] == "agy"
+    prompt = prompt.replace("{target}", str(target))
+    if is_claude:
+        command = claude_command(model, work, extra_dirs)
+    elif is_gemini:
+        command = gemini_command(model, repo, prompt, [work, *extra_dirs])
+    else:
+        command = codex_command(model, work)
     started = time.monotonic()
     try:
         done = subprocess.run(
             command,
-            input=prompt.replace("{target}", str(target)),
+            input="" if is_gemini else prompt,
             cwd=repo if is_claude else work,
             capture_output=True,
             text=True,
@@ -150,40 +287,188 @@ def run_model(key, prompt, repo, out, timeout):
         stderr = f"timed out after {timeout}s"
         code = 124
     result["seconds"] = round(time.monotonic() - started)
-    (work / "log.txt").write_text(f"$ {' '.join(command)}\nexit {code}\n\n{stdout}\n\n{stderr}")
+    shown = [part if len(part) < 400 else part[:400] + "…" for part in command]
+    (work / "log.txt").write_text(f"$ {' '.join(shown)}\nexit {code}\n\n{stdout}\n\n{stderr}")
     if is_claude:
         parsed = read_claude_result(stdout)
         text, result["fast"], failure = parsed["text"], parsed["fast"], parsed["error"]
+    elif is_gemini:
+        text, failure = read_gemini_result(stdout), ""
     else:
         last = work / "last-message.txt"
         text = last.read_text() if last.exists() else stdout
-        result["fast"] = "on"
+        result["fast"] = "on" if model.get("fast", True) else "off"
         failure = ""
     if not target.exists() or not target.read_text().strip():
         recovered = extract_html(text)
         if recovered:
             target.write_text(recovered)
     if target.exists() and target.read_text().strip():
-        result["ok"] = True
+        result["status"] = "ok"
     else:
         tail = (failure or stderr or text or "no output").strip()[-1500:]
         result["error"] = f"exit {code}, no HTML produced. See {work / 'log.txt'}\n\n{tail}"
     return result
 
 
-def build_compare(out, title, results):
-    variants = []
-    for result in results:
-        variant = dict(result)
-        if result["ok"]:
-            variant["html"] = (out / result["key"] / "index.html").read_text()
-        variants.append(variant)
-    data = json.dumps(variants).replace("</", "<\\/")
-    safe_title = title.replace("&", "&amp;").replace("<", "&lt;")
-    page = TEMPLATE.read_text().replace("__TITLE__", safe_title).replace("__DATA__", data)
-    compare = out / "compare.html"
-    compare.write_text(page)
-    return compare
+def write_atomic(path, text):
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text)
+    os.replace(temporary, path)
+
+
+def write_html_script(run, round_, variant):
+    folder = variant_path(run, round_, variant)
+    page = folder / "index.html"
+    if page.exists():
+        key = f"{round_['dir']}/{variant['id']}" if round_["dir"] else variant["id"]
+        write_atomic(folder / "index.js", f"window.shootoutHtml({json.dumps(key)}, {json.dumps(page.read_text())})\n")
+
+
+def save(run, meta):
+    write_atomic(run / "meta.json", json.dumps(meta, indent=2))
+    write_atomic(run / "state.js", f"window.shootoutState({json.dumps(meta)})\n")
+
+
+def write_page(run, meta):
+    safe_title = meta["title"].replace("&", "&amp;").replace("<", "&lt;")
+    write_atomic(run / "compare.html", TEMPLATE.read_text().replace("__TITLE__", safe_title))
+
+
+def load_meta(run):
+    meta = json.loads((run / "meta.json").read_text())
+    if "rounds" in meta:
+        return meta
+    variants = [
+        {
+            "id": result["key"],
+            "key": result["key"],
+            "direction": "",
+            "label": result["label"],
+            "status": "ok" if result.get("ok") else "failed",
+            "seconds": result.get("seconds", 0),
+            "fast": result.get("fast", "off"),
+            "error": result.get("error", ""),
+        }
+        for result in meta["results"]
+    ]
+    return {
+        "version": 2,
+        "title": meta["title"],
+        "repo": meta.get("repo", ""),
+        "original": None,
+        "running": False,
+        "rounds": [{"n": 1, "dir": "", "from": [], "feedback": "", "variants": variants}],
+    }
+
+
+def prepare_original(run, value):
+    if re.match(r"https?://", value):
+        return {"kind": "url", "src": value}
+    source = Path(value).expanduser().resolve()
+    if not source.is_file():
+        sys.exit(f"shootout: original '{value}' is not a URL or a file")
+    folder = run / "original"
+    folder.mkdir(exist_ok=True)
+    if source.suffix.lower() in IMAGE_TYPES:
+        shutil.copyfile(source, folder / source.name)
+        return {"kind": "image", "src": f"original/{source.name}"}
+    html = source.read_text()
+    (folder / "index.html").write_text(html)
+    write_atomic(folder / "index.js", f"window.shootoutHtml({json.dumps('original')}, {json.dumps(html)})\n")
+    return {"kind": "html", "src": "original"}
+
+
+def run_round(run, meta, round_, variants, timeout):
+    found = available_models({MODELS[variant["key"]]["cli"] for variant in variants})
+    previous = meta["rounds"][round_["n"] - 2] if round_["n"] > 1 else None
+    extra_dirs = [run / previous["dir"]] if previous and previous["dir"] else ([run] if previous else [])
+    jobs = []
+    now = time.time()
+    for variant in variants:
+        entry = {**variant, "status": "running", "started": now, "seconds": 0, "fast": "off", "error": ""}
+        round_["variants"] = [item for item in round_["variants"] if item["id"] != variant["id"]]
+        round_["variants"].append(entry)
+        reason = unavailable_reason(variant["key"], found)
+        if reason:
+            entry.update(status="failed", error=reason)
+            print(f"shootout: {entry['label']} skipped, {reason}", flush=True)
+            continue
+        jobs.append(entry)
+    meta["running"] = bool(jobs)
+    save(run, meta)
+    if not jobs:
+        return
+    print(f"shootout: round {round_['n']}, running {', '.join(entry['id'] for entry in jobs)} in {run}", flush=True)
+    repo = Path(meta["repo"])
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        futures = {
+            pool.submit(
+                run_model,
+                entry,
+                build_prompt(run, meta, round_, entry),
+                repo,
+                variant_path(run, round_, entry),
+                extra_dirs,
+                timeout,
+            ): entry
+            for entry in jobs
+        }
+        for future in concurrent.futures.as_completed(futures):
+            entry = futures[future]
+            entry.update(future.result())
+            entry.pop("started", None)
+            if entry["status"] == "ok":
+                write_html_script(run, round_, entry)
+            state = f"done, fast {entry['fast']}" if entry["status"] == "ok" else "FAILED"
+            print(f"shootout: {entry['label']} {state} in {entry['seconds']}s", flush=True)
+            meta["running"] = any(item["status"] == "running" for item in round_["variants"])
+            save(run, meta)
+    meta["running"] = False
+    save(run, meta)
+
+
+def record_pick(run, meta, round_, winners):
+    known = {variant["id"]: variant for variant in round_["variants"]}
+    unknown = [winner for winner in winners if winner not in known]
+    if unknown:
+        sys.exit(f"shootout: {', '.join(unknown)} not in round {round_['n']}. Choose from: {', '.join(known)}")
+    DATA_HOME.mkdir(parents=True, exist_ok=True)
+    line = {
+        "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "run": str(run),
+        "title": meta["title"],
+        "round": round_["n"],
+        "candidates": list(dict.fromkeys(variant["key"] for variant in round_["variants"] if variant["status"] == "ok")),
+        "winners": list(dict.fromkeys(known[winner]["key"] for winner in winners)),
+    }
+    with PICKS.open("a") as file:
+        file.write(json.dumps(line) + "\n")
+    print(f"shootout: recorded {', '.join(winners)} as picked in round {round_['n']}")
+
+
+def print_stats():
+    if not PICKS.exists():
+        print("shootout: no picks recorded yet")
+        return
+    shown, won = {}, {}
+    for line in PICKS.read_text().splitlines():
+        pick = json.loads(line)
+        for key in set(pick["candidates"]):
+            shown[key] = shown.get(key, 0) + 1
+        for key in set(pick["winners"]):
+            won[key] = won.get(key, 0) + 1
+    rows = sorted(shown, key=lambda key: (won.get(key, 0) / shown[key], won.get(key, 0)), reverse=True)
+    print(f"{'model':<18}{'picked':>8}{'shown':>8}{'rate':>8}")
+    for key in rows:
+        print(f"{key:<18}{won.get(key, 0):>8}{shown[key]:>8}{won.get(key, 0) / shown[key]:>8.0%}")
+
+
+def print_check():
+    found = available_models(set(FAMILIES))
+    for key, model in MODELS.items():
+        reason = unavailable_reason(key, found)
+        print(f"{key:<16}{'unavailable, ' + reason if reason else 'ok'}")
 
 
 def open_in_browser(path):
@@ -200,56 +485,113 @@ def open_in_browser(path):
 
 
 def default_out(title):
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "run"
     cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    return cache / "design-shootout" / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}"
+    return cache / "design-shootout" / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug(title) or 'run'}"
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build one HTML prototype per model and compare them in one file.")
+    parser = argparse.ArgumentParser(description="Build one HTML prototype per model and compare them live in one page.")
     parser.add_argument("--brief", help="path to the brief markdown file")
-    parser.add_argument("--models", help=f"comma separated: {', '.join(MODELS)} or all")
+    parser.add_argument("--models", help="comma separated keys, each optionally with @direction, or all")
     parser.add_argument("--repo", default=os.getcwd(), help="repository the models may read")
     parser.add_argument("--title", default="Design shootout")
-    parser.add_argument("--out", help="run directory")
+    parser.add_argument("--out", help="run directory; an existing run reruns the given models in its last round")
+    parser.add_argument("--original", help="current design shown as the first tab: a URL, an HTML file or an image")
     parser.add_argument("--timeout", type=int, default=1500, help="seconds per model")
     parser.add_argument("--no-open", action="store_true")
-    parser.add_argument("--rebuild", help="rebuild compare.html from an existing run directory")
+    parser.add_argument("--next", metavar="RUN", help="start a new round in an existing run")
+    parser.add_argument("--feedback", help="feedback file for --next")
+    parser.add_argument("--from", dest="sources", help="comma separated design ids of the last round to build on or to pick")
+    parser.add_argument("--pick", metavar="RUN", help="record the designs in --from as the winners of the last round")
+    parser.add_argument("--stats", action="store_true", help="show how often each model was picked")
+    parser.add_argument("--check", action="store_true", help="show which models your accounts offer")
+    parser.add_argument("--rebuild", metavar="RUN", help="rewrite compare.html and its data for an existing run")
     args = parser.parse_args()
+    sources = [item.strip() for item in (args.sources or "").split(",") if item.strip()]
+
+    if args.stats:
+        return print_stats()
+    if args.check:
+        return print_check()
+
+    if args.pick:
+        run = Path(args.pick).expanduser().resolve()
+        meta = load_meta(run)
+        if not sources:
+            parser.error("--pick needs --from")
+        return record_pick(run, meta, meta["rounds"][-1], sources)
 
     if args.rebuild:
-        out = Path(args.rebuild).resolve()
-        meta = json.loads((out / "meta.json").read_text())
-        compare = build_compare(out, meta["title"], meta["results"])
-    else:
-        if not args.brief or not args.models:
-            parser.error("--brief and --models are required")
-        keys = parse_models(args.models)
-        brief = Path(args.brief).read_text()
-        repo = Path(args.repo).resolve()
-        out = (Path(args.out) if args.out else default_out(args.title)).resolve()
-        out.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(args.brief, out / "brief.md")
-        prompt = build_prompt(brief, repo, "{target}")
-        print(f"shootout: running {', '.join(keys)} in {out}", flush=True)
-        results = {}
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(keys)) as pool:
-            jobs = {pool.submit(run_model, key, prompt, repo, out, args.timeout): key for key in keys}
-            for job in concurrent.futures.as_completed(jobs):
-                result = job.result()
-                results[result["key"]] = result
-                state = f"done, fast {result['fast']}" if result["ok"] else "FAILED"
-                print(f"shootout: {result['label']} {state} in {result['seconds']}s", flush=True)
-        meta = out / "meta.json"
-        previous = json.loads(meta.read_text())["results"] if meta.exists() else []
-        kept = [result for result in previous if result["key"] not in results]
-        ordered = kept + [results[key] for key in keys]
-        meta.write_text(json.dumps({"title": args.title, "results": ordered}, indent=2))
-        compare = build_compare(out, args.title, ordered)
+        run = Path(args.rebuild).expanduser().resolve()
+        meta = load_meta(run)
+        meta["running"] = False
+        for round_ in meta["rounds"]:
+            for variant in round_["variants"]:
+                if variant["status"] == "running":
+                    variant.update(status="failed", error="the run stopped before this model finished")
+                if variant["status"] == "ok":
+                    write_html_script(run, round_, variant)
+        save(run, meta)
+        write_page(run, meta)
+        print(f"shootout: {run / 'compare.html'}")
+        if not args.no_open:
+            open_in_browser(run / "compare.html")
+        return
 
-    print(f"shootout: {compare}")
-    if not args.no_open:
-        open_in_browser(compare)
+    if args.next:
+        run = Path(args.next).expanduser().resolve()
+        meta = load_meta(run)
+        if not args.feedback:
+            parser.error("--next needs --feedback")
+        previous = meta["rounds"][-1]
+        if sources:
+            record_pick(run, meta, previous, sources)
+        default = ",".join(dict.fromkeys(variant["key"] for variant in previous["variants"] if variant["status"] == "ok"))
+        variants = parse_variants(args.models or default)
+        round_ = {
+            "n": previous["n"] + 1,
+            "dir": f"r{previous['n'] + 1}",
+            "from": sources,
+            "feedback": Path(args.feedback).read_text(),
+            "variants": [],
+        }
+        meta["rounds"].append(round_)
+        write_page(run, meta)
+        run_round(run, meta, round_, variants, args.timeout)
+        print(f"shootout: {run / 'compare.html'}")
+        return
+
+    if not args.models:
+        parser.error("--models is required")
+    variants = parse_variants(args.models)
+    run = (Path(args.out).expanduser() if args.out else default_out(args.title)).resolve()
+    is_new = not (run / "meta.json").exists()
+    if not is_new:
+        meta = load_meta(run)
+        round_ = meta["rounds"][-1]
+    else:
+        if not args.brief:
+            parser.error("--brief is required for a new run")
+        run.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(args.brief, run / "brief.md")
+        meta = {
+            "version": 2,
+            "title": args.title,
+            "repo": str(Path(args.repo).resolve()),
+            "original": None,
+            "running": True,
+            "blindSeed": random.randrange(1 << 30),
+            "rounds": [{"n": 1, "dir": "r1", "from": [], "feedback": "", "variants": []}],
+        }
+        round_ = meta["rounds"][0]
+    if args.original:
+        meta["original"] = prepare_original(run, args.original)
+    save(run, meta)
+    write_page(run, meta)
+    if is_new and not args.no_open:
+        open_in_browser(run / "compare.html")
+    run_round(run, meta, round_, variants, args.timeout)
+    print(f"shootout: {run / 'compare.html'}")
 
 
 main()
