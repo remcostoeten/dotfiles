@@ -46,6 +46,18 @@ curl -s "$MCP" -H 'content-type: application/json' -H 'accept: application/json,
 
 Pick tools from `tools/list` rather than memory; the surface grows. Verified against Next 16.3.5: all nine tools above are present, and the curl calls work as written.
 
+## Keep one browser session per checkout
+
+With `agent-browser`, give each checkout its own session, so parallel worktrees do not share a browser and saved logins come back. Keep it headless.
+
+```bash
+export AGENT_BROWSER_SESSION="$(agent-browser session id --scope worktree --prefix next-dev-loop)"
+export AGENT_BROWSER_RESTORE="$AGENT_BROWSER_SESSION"
+agent-browser --restore --enable react-devtools open <url>
+```
+
+Set both variables in every shell that runs `agent-browser`. Without them a command can end up in an empty browser.
+
 ## Before an edit: narrow the scope
 
 Ask the running app which files render the route (`get_page_metadata`) and search there, instead of grepping the whole codebase.
@@ -62,3 +74,5 @@ Ask the running app which files render the route (`get_page_metadata`) and searc
 - **Don't move or delete `.next` while `next dev` runs.** It disconnects the server from its generated state. If a production build must run alongside, give it its own `distDir`.
 - A blank read or `about:blank` right after opening a page is the browser session dropping the page, not a broken route. Reopen the session; don't fall back to `curl`, which bypasses the browser.
 - Leave `next dev` running between loops.
+- Give a production server its own port when `next dev` is also running, or a check may reach the wrong one.
+- After a locator timeout, check the URL and take a new snapshot before retrying.

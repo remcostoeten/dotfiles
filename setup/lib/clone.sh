@@ -329,7 +329,7 @@ ensure_github_login() {
         log_warn "Not logged in to GitHub; run gh auth login and re-run setup"
         return 1
     fi
-    log_step "Log in to GitHub to clone your private apps..."
+    log_step "Log in to GitHub to clone the private Kearn repo..."
     gh auth login --git-protocol https --web
 }
 
@@ -352,11 +352,33 @@ clone_own_repo() {
     }
 }
 
+clone_public_repo() {
+    local repo="$1"
+    local dir="$2"
+
+    if [[ -d "$dir/.git" ]]; then
+        log_success "$repo already cloned at $dir"
+        return 0
+    fi
+    if [[ "$DRY_RUN" == "true" ]]; then
+        log_dry_run "git clone https://github.com/$repo $dir"
+        return 0
+    fi
+    mkdir -p "$(dirname "$dir")"
+    git clone "https://github.com/$repo" "$dir" >/dev/null 2>&1 || {
+        log_error "Could not clone $repo"
+        return 1
+    }
+}
+
 install_kearn() {
     local dir="$HOME/apps/kearn"
     if [[ -x "$HOME/.local/bin/kearnd" ]]; then
         log_success "Kearn already installed"
         return 0
+    fi
+    if [[ ! -d "$dir/.git" && "$DRY_RUN" != "true" ]]; then
+        ensure_github_login || return 1
     fi
     clone_own_repo remcostoeten/kearn "$dir" || return 1
 
@@ -378,7 +400,7 @@ install_remcorder() {
         log_success "Remcorder already installed"
         return 0
     fi
-    clone_own_repo remcostoeten/remcorder "$dir" || return 1
+    clone_public_repo remcostoeten/remcorder "$dir" || return 1
 
     log_step "Building and installing Remcorder..."
     if [[ "$DRY_RUN" == "true" ]]; then
@@ -426,10 +448,8 @@ install_own_apps() {
     done
 
     try install_kiekje
-    if [[ "$DRY_RUN" == "true" ]] || ensure_github_login; then
-        try install_kearn
-        try install_remcorder
-    fi
+    try install_remcorder
+    try install_kearn
 }
 
 apply_pocket_theme() {

@@ -29,15 +29,15 @@ window-show-tab-bar = auto
 gtk-toolbar-style = flat
 gtk-custom-css = gtk.css
 gtk-custom-css = themes/noir-gtk.css
-window-padding-x = 20
-window-padding-y = 20
+window-padding-x = 14
+window-padding-y = 14
 window-padding-balance = true
 
 
 # Font & Typography
 font-family = "ComicShannsMono Nerd Font"
-font-size = 16
-adjust-cell-height = 40%
+font-size = 15.5
+adjust-cell-height = 6%
 
 
 # Terminal Behavior
@@ -128,7 +128,7 @@ mouse-hide-while-typing = true
 copy-on-select = true
 
 config-file = ?/home/remcostoeten/.config/aether/theme/ghostty.conf
-adjust-cell-width = 0%
+adjust-cell-width = 2%
 
 
 # Cursor trail

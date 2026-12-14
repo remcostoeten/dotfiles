@@ -2,6 +2,12 @@
 set -uo pipefail
 
 REAL_PING=/usr/bin/ping
+EDGE_URL=https://ping-edge.remcostoeten.workers.dev
+HISTORY_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/smart-ping"
+HISTORY_KEEP=50
+KEY_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/smart-ping/key"
+PING_KEY=''
+[[ -r $KEY_FILE ]] && PING_KEY=$(<"$KEY_FILE")
 GOOD_MS=30
 OK_MS=80
 LATENCY_TARGETS=(
@@ -13,22 +19,118 @@ LATENCY_TARGETS=(
 	"steam steampowered.com"
 )
 
+LABEL_WIDTH=10
 LINKS=0
+RED='' GREEN='' YELLOW='' CYAN='' DIM='' BOLD='' RESET='' TEXT='' RULE=''
+FZF_COLORS=''
+
+function rgb() {
+	printf '\033[38;2;%d;%d;%dm' "0x${1:0:2}" "0x${1:2:2}" "0x${1:4:2}"
+}
+
 if [[ -t 1 ]]; then
 	LINKS=1
-	RED=$'\033[31m' GREEN=$'\033[32m' YELLOW=$'\033[33m' CYAN=$'\033[36m' DIM=$'\033[2m' BOLD=$'\033[1m' RESET=$'\033[0m'
-else
-	RED='' GREEN='' YELLOW='' CYAN='' DIM='' BOLD='' RESET=''
+fi
+if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+	BOLD=$'\033[1m' RESET=$'\033[0m'
+	if [[ ${COLORTERM:-} == truecolor || ${COLORTERM:-} == 24bit || ${TERM_PROGRAM:-} == ghostty ]]; then
+		CYAN=$(rgb 7aa2f7) GREEN=$(rgb 9ece6a) YELLOW=$(rgb e0af68) RED=$(rgb f7768e)
+		DIM=$(rgb 737aa2) TEXT=$(rgb c0caf5) RULE=$(rgb 565f89)
+		FZF_COLORS='fg:#c0caf5,fg+:#c0caf5,bg+:#283457,hl:#7aa2f7,hl+:#7dcfff,border:#565f89,header:#737aa2,label:#7aa2f7,pointer:#7aa2f7,prompt:#7aa2f7,info:#737aa2,gutter:-1,query:#c0caf5'
+	else
+		CYAN=$'\033[34m' GREEN=$'\033[32m' YELLOW=$'\033[33m' RED=$'\033[31m' DIM=$'\033[90m' RULE=$'\033[90m'
+	fi
 fi
 
-function usage() {
-	cat <<-EOF
-		usage: ping [host|url] [-c count]
-		       ping                 diagnose the connection (router, internet, DNS)
-		       ping --raw ...       run the system ping untouched
+function label() {
+	printf '  %s%-*s%s' "$DIM" "$LABEL_WIDTH" "$1" "$RESET"
+}
 
-		Hosts can be URLs: ping https://example.com/path:8080 pings example.com.
-		Any other ping flag, or output that is not a terminal, runs the system ping.
+function note() {
+	printf '  %s→%s %s%s%s\n' "$CYAN" "$RESET" "$DIM" "$1" "$RESET"
+}
+
+function rule() {
+	printf '  %s%s%s\n' "$RULE" "────────────────────────────────────────────────────" "$RESET"
+}
+
+function sep() {
+	printf ' %s·%s ' "$RULE" "$RESET"
+}
+
+function ok_line() {
+	printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$1"
+}
+
+function warn_line() {
+	printf '  %s!%s %s%s%s\n' "$YELLOW" "$RESET" "$YELLOW" "$1" "$RESET"
+}
+
+function bad_line() {
+	printf '  %s✗%s %s%s%s\n' "$RED" "$RESET" "$RED" "$1" "$RESET"
+}
+
+function usage() {
+	local h="$BOLD$TEXT" c="$CYAN$BOLD" d="$DIM" r="$RESET" key_state="${RED}missing$RESET"
+	[[ -n $PING_KEY ]] && key_state="${GREEN}found$RESET"
+	local targets='' entry
+	for entry in "${LATENCY_TARGETS[@]}"; do
+		targets+="${entry%% *}, "
+	done
+
+	/usr/bin/cat <<-EOF
+
+		  ${CYAN}●$r ${h}smart ping$r  ${d}ping with location, hosting and an edge comparison$r
+
+		  ${h}usage$r
+		    ${c}ping$r                       check the connection: router, internet, DNS, you, latency
+		    ${c}ping$r ${d}<host|url>$r            ping a host 3 times with location, hosting and history
+		    ${c}ping --raw$r ${d}<args>$r          run the system ping untouched
+		    ${c}ping -h$r ${d}| --help | help$r    show this help
+
+		  ${h}ping without a host$r
+		    ${d}router$r     the default gateway answers
+		    ${d}internet$r   1.1.1.1 or 8.8.8.8 answers
+		    ${d}dns$r        cloudflare.com resolves
+		    ${d}you$r        your public IP, location and provider
+		    ${d}latency$r    ${targets%, }
+		    ${d}sites$r      up and down status of your monitored sites ${d}(needs the key)$r
+		    Ends with a verdict that says where the problem is: wifi, router, upstream or DNS.
+
+		  ${h}ping a host$r
+		    Shows the IP, location, network and the average of earlier runs, then
+		    sends 3 pings. With the key, the ping-edge Worker also measures the host
+		    from the Cloudflare edge and detects the hosting provider. The run ends
+		    with a summary, a verdict and is saved to the history.
+
+		  ${h}keys while pinging$r
+		    ${c}q$r stop         ${c}o$r open the site in the browser
+		    ${c}h$r hosting      ${c}s$r subdomains from certificate logs, in a picker
+		    ${c}c$r copy the IP  ${c}e$r open the network on bgp.tools
+		    ${c}r$r reset stats
+		    After ${c}s$r the run waits for the subdomain list before it exits.
+		    In the picker: ${c}j$r/${c}k$r move, ${c}/$r search, ${c}enter$r open, ${c}esc$r back.
+
+		  ${h}latency colors$r
+		    ${GREEN}under ${GOOD_MS} ms$r  ${YELLOW}under ${OK_MS} ms$r  ${RED}${OK_MS} ms or more$r
+
+		  ${h}examples$r
+		    ${c}ping$r
+		    ${c}ping$r github.com
+		    ${c}ping$r https://example.com/path:8080   ${d}pings example.com$r
+		    ${c}ping$r 192.168.1.1                     ${d}local address, no edge lookup$r
+		    ${c}ping --raw$r -c 10 -i 0.2 1.1.1.1
+
+		  ${h}files$r
+		    ${d}key$r        $KEY_FILE ($key_state)
+		    ${d}history$r    $HISTORY_DIR ${d}(last $HISTORY_KEEP runs per host)$r
+		    ${d}cache$r      ${XDG_CACHE_HOME:-$HOME/.cache}/smart-ping
+		    ${d}worker$r     $EDGE_URL ${d}(status page at /status)$r
+
+		  ${h}notes$r
+		    Any other flag, or output that is not a terminal, runs the system ping.
+		    Set NO_COLOR to turn colors off.
+
 	EOF
 }
 
@@ -83,7 +185,7 @@ function ip_info() {
 	if [[ -n $ip ]]; then
 		cache="$cache_dir/$ip.json"
 		if [[ -s $cache ]] && [[ -n $(find "$cache" -mmin -1440 2>/dev/null) ]]; then
-			cat "$cache"
+			printf '%s' "$(<"$cache")"
 			return
 		fi
 		url="https://ipinfo.io/$ip/json"
@@ -101,45 +203,187 @@ function ip_info() {
 	printf '%s' "$body"
 }
 
-function format_ip_info() {
-	local json=$1 ip country city org hostname anycast
-	IFS=$'\x1f' read -r ip country city org hostname anycast < <(
-		jq -r '[.ip, .country // "", .city // "", .org // "", .hostname // "", (.anycast // false | tostring)] | join("\u001f")' <<<"$json"
+function parse_ip_info() {
+	IFS=$'\x1f' read -r INFO_IP INFO_COUNTRY INFO_CITY INFO_ORG INFO_HOSTNAME INFO_ANYCAST < <(
+		jq -r '[.ip, .country // "", .city // "", .org // "", .hostname // "", (.anycast // false | tostring)] | join("\u001f")' <<<"$1"
 	)
+}
 
-	local parts=() flag asn isp
-	flag=$(country_flag "$country")
-	if [[ -n $city || -n $country ]]; then
-		parts+=("${flag:+$flag }${city:+$city, }$country")
-	fi
-	if [[ -n $org ]]; then
-		asn=${org%% *}
-		isp=${org#* }
-		if [[ $asn == AS* ]]; then
-			parts+=("$BOLD$(link "https://bgp.tools/as/${asn#AS}" "$isp")$RESET $DIM$(link "https://ipinfo.io/$asn" "$asn")$RESET")
-		else
-			parts+=("$BOLD$org$RESET")
-		fi
-	fi
-	[[ -n $hostname ]] && parts+=("$DIM$hostname$RESET")
-	[[ $anycast == true ]] && parts+=("${YELLOW}anycast$RESET")
+function format_location() {
+	local flag
+	flag=$(country_flag "$INFO_COUNTRY")
+	[[ -n $INFO_CITY || -n $INFO_COUNTRY ]] || return
+	printf '%s%s%s%s%s' "${flag:+$flag  }" "$TEXT" "${INFO_CITY:+$INFO_CITY, }" "$INFO_COUNTRY" "$RESET"
+	[[ $INFO_ANYCAST == true ]] && printf '%s%sanycast%s' "$(sep)" "$YELLOW" "$RESET"
+}
 
-	local sep=" $DIM·$RESET " out=''
-	local part
-	for part in "${parts[@]}"; do
-		out+="${out:+$sep}$part"
-	done
-	printf '%s' "$out"
+function format_network() {
+	local asn=${INFO_ORG%% *} isp=${INFO_ORG#* }
+	[[ -n $INFO_ORG ]] || return
+	if [[ $asn == AS* ]]; then
+		printf '%s%s%s %s%s%s' "$BOLD$TEXT" "$(link "https://bgp.tools/as/${asn#AS}" "$isp")" "$RESET" "$DIM" "$(link "https://ipinfo.io/$asn" "$asn")" "$RESET"
+	else
+		printf '%s%s%s' "$BOLD$TEXT" "$INFO_ORG" "$RESET"
+	fi
 }
 
 function print_target_info() {
-	local ip=$1 json
+	local ip=$1 json location network
 	if is_private_ip "$ip"; then
-		printf '  %slocal network%s\n' "$DIM" "$RESET"
+		label location
+		printf '%slocal network%s\n' "$TEXT" "$RESET"
 		return
 	fi
 	json=$(ip_info "$ip") || return
-	printf '  %s %s\n' "$(format_ip_info "$json")" "$DIM$(link "https://ipinfo.io/$ip" "↗")$RESET"
+	parse_ip_info "$json"
+	TARGET_ASN=$(jq -r '.org // "" | split(" ")[0] | select(startswith("AS")) | ltrimstr("AS")' <<<"$json")
+
+	location=$(format_location)
+	network=$(format_network)
+	if [[ -n $location ]]; then
+		label location
+		printf '%s\n' "$location"
+	fi
+	if [[ -n $network ]]; then
+		label network
+		printf '%s  %s%s%s\n' "$network" "$DIM" "$(link "https://ipinfo.io/$ip" "↗")" "$RESET"
+	fi
+	if [[ -n $INFO_HOSTNAME ]]; then
+		label hostname
+		printf '%s%s%s\n' "$DIM" "$INFO_HOSTNAME" "$RESET"
+	fi
+}
+
+function history_file() {
+	printf '%s/%s.tsv' "$HISTORY_DIR" "${1//\//_}"
+}
+
+function print_history() {
+	local file line
+	file=$(history_file "$1")
+	USUAL_MS=''
+	[[ -s $file ]] || return
+
+	line=$(awk -F'\t' -v now="$(date +%s)" '
+		{ avg[NR] = $2; last = $1 }
+		END {
+			n = asort(avg)
+			median = n % 2 ? avg[(n + 1) / 2] : (avg[n / 2] + avg[n / 2 + 1]) / 2
+			ago = now - last
+			if (ago < 3600) when = int(ago / 60) "m"
+			else if (ago < 86400) when = int(ago / 3600) "h"
+			else when = int(ago / 86400) "d"
+			printf "%.1f\t%d\t%s", median, NR, when
+		}' "$file")
+
+	local runs when
+	IFS=$'\t' read -r USUAL_MS runs when <<<"$line"
+	local plural=s
+	((runs == 1)) && plural=''
+	label history
+	printf '%susually %s%s ms%s%s%s%s run%s%s%slast %s ago%s\n' "$TEXT" "$(latency_color "$USUAL_MS")" "$USUAL_MS" "$RESET" "$(sep)" "$DIM" "$runs" "$plural" "$RESET" "$(sep)$DIM" "$when" "$RESET"
+}
+
+function save_history() {
+	local target=$1 avg=$2 loss=$3 file
+	file=$(history_file "$target")
+	mkdir -p "$HISTORY_DIR"
+	printf '%s\t%s\t%s\n' "$(date +%s)" "$avg" "$loss" >>"$file"
+	tail -n "$HISTORY_KEEP" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
+}
+
+function base_domain() {
+	local host=${1#www.} parts n
+	[[ $host =~ ^[0-9.]+$ || $host == *:* ]] && return
+	IFS=. read -ra parts <<<"$host"
+	n=${#parts[@]}
+	((n < 2)) && return
+	if ((n > 2)) && [[ ${parts[n - 2]} =~ ^(co|com|net|org|gov|ac|edu)$ && ${#parts[n - 1]} == 2 ]]; then
+		printf '%s.%s.%s' "${parts[n - 3]}" "${parts[n - 2]}" "${parts[n - 1]}"
+	else
+		printf '%s.%s' "${parts[n - 2]}" "${parts[n - 1]}"
+	fi
+}
+
+function find_subdomains() {
+	local domain=$1 cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/smart-ping/subdomains" cache names
+	cache="$cache_dir/$domain.txt"
+	if [[ -s $cache ]] && [[ -n $(find "$cache" -mmin -1440 2>/dev/null) ]]; then
+		printf '%s\n' "$(<"$cache")"
+		return
+	fi
+
+	names=$(
+		{
+			curl -fsS --max-time 45 "https://crt.sh/?q=%25.$domain&output=json" 2>/dev/null | jq -r '.[].name_value' 2>/dev/null &
+			curl -fsS --max-time 20 "https://api.certspotter.com/v1/issuances?domain=$domain&include_subdomains=true&expand=dns_names" 2>/dev/null | jq -r '.[].dns_names[]' 2>/dev/null &
+			wait
+		} | tr 'A-Z' 'a-z' | sed 's/^\*\.//' | grep -E "(^|\.)${domain//./\\.}\$" | sort -u
+	)
+	[[ -n $names ]] || return 1
+	mkdir -p "$cache_dir"
+	printf '%s\n' "$names" >"$cache"
+	printf '%s\n' "$names"
+}
+
+function resolve_subdomains() {
+	xargs -P 16 -I{} sh -c 'ip=$(timeout 2 getent ahosts "$1" 2>/dev/null | awk "NR == 1 { print \$1 }"); printf "%s\t%s\n" "$1" "${ip:--}"' _ {} | sort
+}
+
+function subdomain_summary() {
+	local domain=$1 file=$2 total live
+	if [[ ! -s $file ]]; then
+		note "no subdomains found in certificate logs for $domain"
+		return 1
+	fi
+
+	total=$(wc -l <"$file")
+	live=$(awk -F'\t' '$2 != "-"' "$file" | wc -l)
+	label subdomains
+	printf '%s%s%s found%s%s%s%s resolve%s\n' "$BOLD$TEXT" "$total" "$RESET$TEXT" "$RESET" "$(sep)" "$GREEN" "$live" "$RESET"
+	SUB_WILDCARD=''
+	if [[ -n $(timeout 2 getent ahosts "nonexistent-$RANDOM$RANDOM.$domain" 2>/dev/null) ]]; then
+		SUB_WILDCARD=1
+		warn_line "$domain has wildcard DNS, so every name resolves; old entries may be gone"
+	fi
+}
+
+function pick_subdomain() {
+	local domain=$1 file=$2 tty_state=$3 header
+	if ! command -v fzf >/dev/null; then
+		note "install fzf to browse subdomains; the list is in $file"
+		return
+	fi
+
+	header='↑↓ move · / search · enter open · esc back'
+	[[ -n ${SUB_WILDCARD:-} ]] && header+=$'\nwildcard DNS: every name resolves'
+
+	stty "$tty_state" </dev/tty 2>/dev/null
+	{
+		awk -F'\t' -v dim="$DIM" -v reset="$RESET" '$2 != "-" { printf "%s\t%s%s%s\n", $1, dim, $2, reset }' "$file"
+		awk -F'\t' -v red="$RED" -v reset="$RESET" '$2 == "-" { printf "%s\t%sgone%s\n", $1, red, reset }' "$file"
+	} | fzf --ansi --no-input --layout reverse --height 60% --border rounded \
+		--border-label " subdomains of $domain " --header "$header" \
+		--delimiter $'\t' --tabstop 44 --highlight-line --prompt '/ ' --pointer '▶' \
+		${FZF_COLORS:+--color "$FZF_COLORS"} \
+		--bind '/:show-input' \
+		--bind 'enter:execute-silent(setsid xdg-open https://{1} >/dev/null 2>&1 &)' \
+		--bind 'esc:transform:[[ $FZF_INPUT_STATE == hidden ]] && echo abort || echo "clear-query+hide-input"' \
+		--bind 'q:transform:[[ $FZF_INPUT_STATE == hidden ]] && echo abort || echo "put(q)"' \
+		--bind 'j:transform:[[ $FZF_INPUT_STATE == hidden ]] && echo down || echo "put(j)"' \
+		--bind 'k:transform:[[ $FZF_INPUT_STATE == hidden ]] && echo up || echo "put(k)"' \
+		>/dev/null
+	stty -echo -icanon min 0 time 0 </dev/tty 2>/dev/null
+}
+
+function copy_to_clipboard() {
+	if [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v wl-copy >/dev/null; then
+		printf '%s' "$1" | wl-copy
+	elif command -v xclip >/dev/null; then
+		printf '%s' "$1" | xclip -selection clipboard
+	else
+		return 1
+	fi
 }
 
 function latency_color() {
@@ -154,10 +398,26 @@ function latency_color() {
 }
 
 function latency_bar() {
-	local ms=${1%.*} width
-	width=$((ms / 10 + 1))
-	((width > 30)) && width=30
-	printf '%*s' "$width" '' | tr ' ' '#'
+	local ms=${1%.*} width bar=''
+	width=$((ms / 5 + 1))
+	((width > 32)) && width=32
+	printf -v bar '%*s' "$width" ''
+	printf '%s' "${bar// /━}"
+}
+
+function sparkline() {
+	printf '%s\n' "$@" | tail -n 48 | awk -v good="$GREEN" -v warn="$YELLOW" -v bad="$RED" -v reset="$RESET" -v good_ms="$GOOD_MS" -v ok_ms="$OK_MS" '
+		{ t[NR] = $1; if (NR == 1 || $1 < min) min = $1; if ($1 > max) max = $1 }
+		END {
+			split("▁ ▂ ▃ ▄ ▅ ▆ ▇ █", bars, " ")
+			range = max - min < 10 ? 10 : max - min
+			for (i = 1; i <= NR; i++) {
+				level = range > 0 ? int((t[i] - min) / range * 7) + 1 : 1
+				color = t[i] < good_ms ? good : (t[i] < ok_ms ? warn : bad)
+				printf "%s%s", color, bars[level]
+			}
+			printf "%s", reset
+		}'
 }
 
 function print_summary() {
@@ -172,10 +432,14 @@ function print_summary() {
 	((loss_pct >= 20)) && loss_color=$RED
 
 	echo
-	printf '%s%d sent, %d received, %s%d%% loss%s\n' "$BOLD" "$sent" "$received" "$loss_color" "$loss_pct" "$RESET"
+	rule
+	label packets
+	printf '%s%d%s sent%s%s%d%s received%s%s%d%% loss%s\n' "$BOLD$TEXT" "$sent" "$RESET$TEXT" "$(sep)" "$BOLD$TEXT" "$received" "$RESET$TEXT" "$(sep)" "$loss_color" "$loss_pct" "$RESET"
 	((received == 0)) && return
 
-	printf '%s\n' "$@" | awk -v dim="$DIM" -v reset="$RESET" '
+	label latency
+	printf '%s\n' "$@" | awk -v text="$TEXT" -v dim="$DIM" -v reset="$RESET" -v sep=" $RULE·$RESET " -v good="$GREEN" -v warn="$YELLOW" -v bad="$RED" -v good_ms="$GOOD_MS" -v ok_ms="$OK_MS" '
+		function c(v) { return v < good_ms ? good : (v < ok_ms ? warn : bad) }
 		{
 			t[NR] = $1
 			sum += $1
@@ -184,55 +448,269 @@ function print_summary() {
 			if (NR > 1) { d = $1 - t[NR - 1]; jitter += (d < 0 ? -d : d) }
 		}
 		END {
+			avg = sum / NR
 			jit = NR > 1 ? jitter / (NR - 1) : 0
-			printf "min %.1f  avg %.1f  max %.1f  jitter %.1f %sms%s\n", min, sum / NR, max, jit, dim, reset
+			printf "%smin %s%.1f%s%s%savg %s%.1f%s%s%smax %s%.1f%s%s%sjitter %s%.1f%s %sms%s\n", dim, c(min), min, reset, sep, dim, c(avg), avg, reset, sep, dim, c(max), max, reset, sep, dim, text, jit, reset, dim, reset
 		}'
+	label graph
+	printf '%s\n' "$(sparkline "$@")"
+}
+
+function print_edge() {
+	local file=$1 json
+	json=$(<"$file")
+	if ! jq -e '.host' >/dev/null 2>&1 <<<"$json"; then
+		label edge
+		printf '%sno result from %s%s\n' "$DIM" "$EDGE_URL" "$RESET"
+		return
+	fi
+
+	local hosting colo avg loss skipped http_status http_ms
+	IFS=$'\x1f' read -r hosting colo avg loss skipped http_status http_ms < <(
+		jq -r '[
+			(.hosting.layers | map("\($bold)\(.name)\($reset) \($dim)\(.layer)\($reset)") | join($arrow)),
+			(.measuredFrom.colo // "?"),
+			(.tcp.avgMs // "" | tostring),
+			(.tcp.lossPercent // "" | tostring),
+			(.tcp.skipped // ""),
+			(.http.status // "" | tostring),
+			(.http.ms // "" | tostring)
+		] | join("\u001f")' --arg bold "$BOLD$TEXT" --arg dim "$DIM" --arg reset "$RESET" --arg arrow " $RULE→$RESET " <<<"$json"
+	)
+
+	if [[ -n $hosting ]]; then
+		label hosting
+		printf '%s\n' "$hosting"
+	fi
+	label edge
+	if [[ -n $skipped ]]; then
+		printf '%scannot measure Cloudflare IPs from a Worker%s\n' "$DIM" "$RESET"
+	elif [[ -n $avg ]]; then
+		printf '%s%s ms%s%s%s%s%% loss%s%s%sfrom Cloudflare %s%s\n' "$(latency_color "$avg")" "$avg" "$RESET" "$(sep)" "$([[ $loss == 0 ]] && printf '%s' "$GREEN" || printf '%s' "$RED")" "$loss" "$RESET" "$(sep)" "$DIM" "$colo" "$RESET"
+	else
+		printf '%sno reply from Cloudflare %s either%s\n' "$RED" "$colo" "$RESET"
+	fi
+	label http
+	if [[ -n $http_status ]]; then
+		local status_color=$GREEN
+		((http_status >= 300)) && status_color=$CYAN
+		((http_status >= 400)) && status_color=$YELLOW
+		((http_status >= 500)) && status_color=$RED
+		printf '%s%s%s%s%s%s ms%s\n' "$status_color" "$http_status" "$RESET" "$(sep)" "$TEXT" "$http_ms" "$RESET"
+	else
+		printf '%sno response%s\n' "$RED" "$RESET"
+	fi
+
+	EDGE_AVG=$avg
+	EDGE_HTTP=$http_status
+}
+
+function print_edge_block() {
+	echo
+	print_edge "$1"
+	echo
+}
+
+function history_verdict() {
+	local my_avg=$1
+	[[ -n ${USUAL_MS:-} && -n $my_avg ]] || return
+	if awk -v me="$my_avg" -v usual="$USUAL_MS" 'BEGIN { exit !(me > usual * 1.5 && me - usual > 10) }'; then
+		warn_line "slower than usual for this host ($my_avg vs usually $USUAL_MS ms)"
+	elif awk -v me="$my_avg" -v usual="$USUAL_MS" 'BEGIN { exit !(me < usual * 0.67 && usual - me > 10) }'; then
+		ok_line "faster than usual for this host ($my_avg vs usually $USUAL_MS ms)"
+	else
+		ok_line "${TEXT}normal for this host$RESET$(sep)${DIM}usually $USUAL_MS ms$RESET"
+	fi
+}
+
+function verdict() {
+	local my_avg=$1 received=$2
+	history_verdict "$my_avg"
+	[[ -z ${EDGE_DONE:-} ]] && return
+
+	if ((received == 0)) && [[ -n $EDGE_AVG || -n $EDGE_HTTP ]]; then
+		warn_line "the host answers from Cloudflare but not from you; the problem is on your side"
+	elif ((received == 0)); then
+		bad_line "the host does not answer from anywhere; it looks down for everyone"
+	elif [[ -n $EDGE_AVG ]] && awk -v me="$my_avg" -v edge="$EDGE_AVG" 'BEGIN { exit !(me > edge * 2 && me - edge > 20) }'; then
+		warn_line "you are much slower than the edge ($my_avg vs $EDGE_AVG ms); your connection is the bottleneck"
+	elif [[ -n $EDGE_AVG ]]; then
+		ok_line "${TEXT}your latency matches the edge$RESET$(sep)${DIM}$my_avg vs $EDGE_AVG ms$RESET"
+	fi
 }
 
 function live_ping() {
-	local target=$1 count=$2 ip
+	local target=$1 ip
 	ip=$(resolve "$target")
 	if [[ -z $ip ]]; then
-		printf '%scannot resolve %s%s\n' "$RED" "$target" "$RESET" >&2
-		printf '%sDNS may be down; try: ping 1.1.1.1, or run ping with no host to diagnose%s\n' "$DIM" "$RESET" >&2
+		bad_line "cannot resolve $target" >&2
+		note "DNS may be down; try ping 1.1.1.1, or run ping with no host to diagnose" >&2
 		exit 2
 	fi
 
+	echo
 	if [[ $ip == "$target" ]]; then
-		printf '%spinging %s%s\n' "$CYAN" "$target" "$RESET"
+		printf '  %s●%s %s%s%s\n' "$CYAN" "$RESET" "$BOLD$TEXT" "$target" "$RESET"
 	else
-		printf '%spinging %s %s(%s)%s\n' "$CYAN" "$target" "$DIM" "$ip" "$RESET"
+		printf '  %s●%s %s%s%s  %s%s%s\n' "$CYAN" "$RESET" "$BOLD$TEXT" "$target" "$RESET" "$DIM" "$ip" "$RESET"
 	fi
+	TARGET_ASN=''
 	print_target_info "$ip"
+	print_history "$target"
 
-	local args=(-O -n)
-	[[ -n $count ]] && args+=(-c "$count")
+	local edge_file='' edge_pid=''
+	EDGE_DONE='' EDGE_AVG='' EDGE_HTTP=''
+	if [[ -n $PING_KEY ]] && ! is_private_ip "$ip"; then
+		edge_file=$(mktemp)
+		curl -fsS --max-time 10 -H "x-ping-key: $PING_KEY" "$EDGE_URL/$target" >"$edge_file" 2>/dev/null &
+		edge_pid=$!
+	fi
 
-	local sent=0 received=0 line seq ms color
+	local sent=0 received=0 line seq ms color key status ping_pid tty_state='' stats_reset=''
+	local domain sub_file='' sub_pid='' sub_done=''
+	domain=$(base_domain "$target")
 	local times=()
 	trap ':' INT
 
-	while IFS= read -r line; do
-		if [[ $line =~ icmp_seq=([0-9]+).*time=([0-9.]+) ]]; then
-			seq=${BASH_REMATCH[1]}
-			ms=${BASH_REMATCH[2]}
-			sent=$((sent + 1))
-			received=$((received + 1))
-			times+=("$ms")
-			color=$(latency_color "$ms")
-			printf '%s%5s%s  %s%7s ms%s  %s%s%s\n' "$DIM" "#$seq" "$RESET" "$color" "$ms" "$RESET" "$color" "$(latency_bar "$ms")" "$RESET"
-		elif [[ $line =~ no\ answer\ yet\ for\ icmp_seq=([0-9]+) ]]; then
-			sent=$((sent + 1))
-			printf '%s%5s%s  %s timeout%s\n' "$DIM" "#${BASH_REMATCH[1]}" "$RESET" "$RED" "$RESET"
-		elif [[ $line =~ ^([0-9]+)\ packets\ transmitted ]]; then
-			sent=${BASH_REMATCH[1]}
-		elif [[ $line =~ (Destination|unreachable|Network\ is|not\ permitted) ]]; then
-			printf '%s%s%s\n' "$RED" "$line" "$RESET"
+	exec 3< <(exec stdbuf -oL "$REAL_PING" -O -n -c 3 "$ip" 2>&1)
+	ping_pid=$!
+
+	if [[ -r /dev/tty ]] && tty_state=$(stty -g </dev/tty 2>/dev/null); then
+		stty -echo -icanon min 0 time 0 </dev/tty
+		trap 'stty "$tty_state" </dev/tty 2>/dev/null' EXIT
+		label keys
+		local key_hint='' name
+		for name in "q stop" "o open" "h hosting" "s subdomains" "c copy ip" "e network" "r reset"; do
+			key_hint+="$CYAN$BOLD${name%% *}$RESET $DIM${name#* }$RESET  "
+		done
+		printf '%s\n' "$key_hint"
+		echo
+	fi
+
+	local ping_ended='' key_wait=0.01
+	while :; do
+		status=142
+		[[ -z $ping_ended ]] && {
+			IFS= read -r -t 0.1 -u 3 line
+			status=$?
+		}
+		if ((status == 0)); then
+			if [[ $line =~ icmp_seq=([0-9]+).*time=([0-9.]+) ]]; then
+				seq=${BASH_REMATCH[1]}
+				ms=${BASH_REMATCH[2]}
+				sent=$((sent + 1))
+				received=$((received + 1))
+				times+=("$ms")
+				color=$(latency_color "$ms")
+				printf '  %s%-6s%s%s%7s%s %sms%s  %s%s%s\n' "$DIM" "#$seq" "$RESET" "$color" "$ms" "$RESET" "$DIM" "$RESET" "$color" "$(latency_bar "$ms")" "$RESET"
+			elif [[ $line =~ no\ answer\ yet\ for\ icmp_seq=([0-9]+) ]]; then
+				sent=$((sent + 1))
+				printf '  %s%-6s%s%s      ✗ timeout%s\n' "$DIM" "#${BASH_REMATCH[1]}" "$RESET" "$RED" "$RESET"
+			elif [[ $line =~ ^([0-9]+)\ packets\ transmitted ]] && [[ -z $stats_reset ]]; then
+				sent=${BASH_REMATCH[1]}
+			elif [[ $line =~ (Destination|unreachable|Network\ is|not\ permitted) ]]; then
+				bad_line "$line"
+			fi
+		elif ((status <= 128)) || [[ -n $ping_ended ]]; then
+			[[ -n $sub_pid && -z $sub_done ]] || break
+			ping_ended=1
+			key_wait=0.1
 		fi
-	done < <(stdbuf -oL "$REAL_PING" "${args[@]}" "$ip" 2>&1)
+
+		if [[ -n $edge_pid && -z $EDGE_DONE ]] && ((received + sent > 0)) && ! kill -0 "$edge_pid" 2>/dev/null; then
+			print_edge_block "$edge_file"
+			EDGE_DONE=1
+		fi
+
+		if [[ -n $sub_pid && -z $sub_done ]] && ! kill -0 "$sub_pid" 2>/dev/null; then
+			sub_done=1
+			subdomain_summary "$domain" "$sub_file" && pick_subdomain "$domain" "$sub_file" "$tty_state"
+		fi
+
+		[[ -n $tty_state ]] || continue
+		key=''
+		IFS= read -r -s -n 1 -t "$key_wait" key </dev/tty
+		case $key in
+			q | Q)
+				kill -INT "$ping_pid" 2>/dev/null
+				[[ -n $ping_ended ]] && break
+				;;
+			o | O)
+				setsid xdg-open "https://$target" >/dev/null 2>&1 &
+				note "opened https://$target"
+				;;
+			h | H)
+				if [[ -n $EDGE_DONE ]]; then
+					print_edge_block "$edge_file"
+				elif [[ -n $edge_pid ]]; then
+					note "hosting result is not ready yet"
+				else
+					note "no hosting lookup for local addresses"
+				fi
+				;;
+			c | C)
+				if copy_to_clipboard "$ip"; then
+					note "copied $ip"
+				else
+					bad_line "no clipboard tool found (wl-copy or xclip)"
+				fi
+				;;
+			e | E)
+				local asn=$TARGET_ASN
+				[[ -z $asn && -n $EDGE_DONE ]] && asn=$(jq -r '.network.asn // empty' "$edge_file" 2>/dev/null)
+				if [[ -n $asn ]]; then
+					setsid xdg-open "https://bgp.tools/as/$asn" >/dev/null 2>&1 &
+					note "opened https://bgp.tools/as/$asn"
+				else
+					note "no network known for this host"
+				fi
+				;;
+			s | S)
+				if [[ -z $domain ]]; then
+					note "no domain to search subdomains for"
+				elif [[ -n $sub_done ]]; then
+					[[ -s $sub_file ]] && pick_subdomain "$domain" "$sub_file" "$tty_state"
+				elif [[ -n $sub_pid ]]; then
+					note "still searching certificate logs…"
+				else
+					sub_file="${XDG_CACHE_HOME:-$HOME/.cache}/smart-ping/subdomains/$domain.resolved.tsv"
+					mkdir -p "${sub_file%/*}"
+					(find_subdomains "$domain" | resolve_subdomains >"$sub_file") &
+					sub_pid=$!
+					note "searching certificate logs for *.$domain…"
+				fi
+				;;
+			r | R)
+				sent=0
+				received=0
+				times=()
+				stats_reset=1
+				note "stats reset"
+				;;
+		esac
+	done
+	exec 3<&-
+
+	if [[ -n $tty_state ]]; then
+		stty "$tty_state" </dev/tty 2>/dev/null
+		trap - EXIT
+	fi
 
 	trap - INT
+	if [[ -n $edge_pid && -z $EDGE_DONE ]]; then
+		wait "$edge_pid" 2>/dev/null
+		print_edge_block "$edge_file"
+		EDGE_DONE=1
+	fi
+	[[ -n $edge_file ]] && rm -f "$edge_file"
+
 	print_summary "$sent" "$received" "${times[@]}"
+	local my_avg=''
+	((received > 0)) && my_avg=$(printf '%s\n' "${times[@]}" | awk '{ sum += $1 } END { printf "%.1f", sum / NR }')
+	echo
+	verdict "$my_avg" "$received"
+	echo
+	((received > 0)) && save_history "$target" "$my_avg" "$(((sent - received) * 100 / sent))"
 	((received > 0))
 }
 
@@ -255,31 +733,66 @@ function latency_table() {
 	done
 	wait
 
-	printf '\n%slatency%s %s(5 pings each)%s\n' "$CYAN" "$RESET" "$DIM" "$RESET"
+	echo
+	printf '  %s●%s %slatency%s  %s5 pings each%s\n' "$CYAN" "$RESET" "$BOLD$TEXT" "$RESET" "$DIM" "$RESET"
 	local label host avg mdev loss color loss_color
 	for i in "${!LATENCY_TARGETS[@]}"; do
 		label=${LATENCY_TARGETS[$i]%% *}
 		host=${LATENCY_TARGETS[$i]#* }
 		read -r avg mdev loss <"$tmp/$i"
 		if [[ $avg == - ]]; then
-			printf '  %s✗%s %-10s %-16s %sno reply%s\n' "$RED" "$RESET" "$label" "$host" "$RED" "$RESET"
+			printf '  %s✗%s %s%-11s%s %s%-17s%s %sno reply%s\n' "$RED" "$RESET" "$TEXT" "$label" "$RESET" "$DIM" "$host" "$RESET" "$RED" "$RESET"
 			continue
 		fi
 		color=$(latency_color "$avg")
 		loss_color=$GREEN
 		[[ $loss != 0% ]] && loss_color=$RED
-		printf '  %s●%s %-10s %-16s %s%7.1f ms%s  %sjitter %5.1f%s  %sloss %s%s\n' \
-			"$color" "$RESET" "$label" "$host" "$color" "$avg" "$RESET" "$DIM" "$mdev" "$RESET" "$loss_color" "$loss" "$RESET"
+		printf '  %s●%s %s%-11s%s %s%-17s%s %s%6.1f%s %sms%s  %sjitter%s %s%4.1f%s  %sloss%s %s%-4s%s  %s%s%s\n' \
+			"$color" "$RESET" "$TEXT" "$label" "$RESET" "$DIM" "$host" "$RESET" "$color" "$avg" "$RESET" "$DIM" "$RESET" \
+			"$DIM" "$RESET" "$TEXT" "$mdev" "$RESET" "$DIM" "$RESET" "$loss_color" "$loss" "$RESET" "$color" "$(latency_bar "$avg")" "$RESET"
 	done
 	rm -rf "$tmp"
+}
+
+function print_sites() {
+	local file=$1 json up down total checked ago
+	json=$(<"$file")
+	jq -e '.sites' >/dev/null 2>&1 <<<"$json" || return
+
+	IFS=$'\t' read -r total up down checked < <(jq -r '[(.sites | length), ([.sites[] | select(.state == "up")] | length), ([.sites[] | select(.state == "down")] | length), (.checkedAt // 0)] | @tsv' <<<"$json")
+	((total > 0)) || return
+	ago=$(($(date +%s) - checked))
+	if ((checked == 0)); then
+		ago='not checked yet'
+	elif ((ago < 60)); then
+		ago="checked ${ago}s ago"
+	else
+		ago="checked $((ago / 60))m ago"
+	fi
+
+	echo
+	printf '  %s●%s %syour sites%s  %s%s up%s' "$CYAN" "$RESET" "$BOLD$TEXT" "$RESET" "$GREEN" "$up" "$RESET"
+	((down > 0)) && printf '%s%s%s down%s' "$(sep)" "$RED" "$down" "$RESET"
+	printf '%s%s%s%s  %s%s%s\n' "$(sep)" "$DIM" "$ago" "$RESET" "$CYAN" "$(link "$EDGE_URL/status?key=$PING_KEY" "status page ↗")" "$RESET"
+
+	local host state status ms error since
+	while IFS=$'\t' read -r host state status ms error since; do
+		if [[ $state == down ]]; then
+			local reason=${status:+HTTP $status}
+			reason=${reason:-${error:-no response}}
+			printf '  %s✗%s %s%-34s%s %sdown %sm%s%s%s%s\n' "$RED" "$RESET" "$TEXT" "$host" "$RESET" "$RED" "$((($(date +%s) - since) / 60))" "$RESET" "$(sep)" "$DIM$reason" "$RESET"
+		else
+			printf '  %s!%s %s%-34s%s %s%s ms%s %sslow%s\n' "$YELLOW" "$RESET" "$TEXT" "$host" "$RESET" "$YELLOW" "${ms%.*}" "$RESET" "$DIM" "$RESET"
+		fi
+	done < <(jq -r '.sites[] | select(.state == "down" or (.ms // 0) >= 1500) | [.host, .state, (.status // "" | tostring), (.ms // "" | tostring), (.error // ""), (.stateSince // 0 | tostring)] | @tsv' <<<"$json")
 }
 
 function check_line() {
 	local label=$1 detail=$2 result=$3
 	if [[ -n $result ]]; then
-		printf '  %s✓%s %-10s %s%s%s %s(%s ms)%s\n' "$GREEN" "$RESET" "$label" "$BOLD" "$detail" "$RESET" "$DIM" "$result" "$RESET"
+		printf '  %s✓%s %s%-11s%s %s%-17s%s %s%6s%s %sms%s\n' "$GREEN" "$RESET" "$TEXT" "$label" "$RESET" "$BOLD$TEXT" "$detail" "$RESET" "$(latency_color "$result")" "$result" "$RESET" "$DIM" "$RESET"
 	else
-		printf '  %s✗%s %-10s %s\n' "$RED" "$RESET" "$label" "$detail"
+		printf '  %s✗%s %s%-11s%s %s%s%s\n' "$RED" "$RESET" "$TEXT" "$label" "$RESET" "$RED" "$detail" "$RESET"
 	fi
 }
 
@@ -287,11 +800,13 @@ function diagnose() {
 	local gateway gateway_ms internet_ms dns_ip
 	gateway=$(ip route show default 2>/dev/null | awk '/default/ { print $3; exit }')
 
-	printf '%sconnection check%s\n' "$CYAN" "$RESET"
+	echo
+	printf '  %s●%s %sconnection%s\n' "$CYAN" "$RESET" "$BOLD$TEXT" "$RESET"
 
 	if [[ -z $gateway ]]; then
 		check_line router "no default route" ""
-		printf '\n%snot connected to any network%s\n' "$RED" "$RESET"
+		echo
+		bad_line "not connected to any network"
 		return 1
 	fi
 
@@ -304,52 +819,61 @@ function diagnose() {
 
 	dns_ip=$(timeout 3 getent ahostsv4 cloudflare.com 2>/dev/null | awk 'NR == 1 { print $1 }')
 	if [[ -n $dns_ip ]]; then
-		printf '  %s✓%s %-10s %scloudflare.com%s %s-> %s%s\n' "$GREEN" "$RESET" dns "$BOLD" "$RESET" "$DIM" "$dns_ip" "$RESET"
+		printf '  %s✓%s %s%-11s%s %s%-17s%s %s→ %s%s\n' "$GREEN" "$RESET" "$TEXT" dns "$RESET" "$BOLD$TEXT" "cloudflare.com" "$RESET" "$DIM" "$dns_ip" "$RESET"
 	else
 		check_line dns "cloudflare.com does not resolve" ""
 	fi
 
 	local self_json self_ip
 	if [[ -n $internet_ms && -n $dns_ip ]] && self_json=$(ip_info ""); then
-		self_ip=$(jq -r '.ip' <<<"$self_json")
-		printf '  %s✓%s %-10s %s%s%s  %s\n' "$GREEN" "$RESET" "you" "$BOLD" "$(link "https://ipinfo.io/$self_ip" "$self_ip")" "$RESET" "$(format_ip_info "$self_json")"
+		parse_ip_info "$self_json"
+		self_ip=$INFO_IP
+		printf '  %s✓%s %s%-11s%s %s%s%s%*s %s%s%s\n' "$GREEN" "$RESET" "$TEXT" "you" "$RESET" "$BOLD$TEXT" "$(link "https://ipinfo.io/$self_ip" "$self_ip")" "$RESET" "$((${#self_ip} < 17 ? 17 - ${#self_ip} : 0))" '' "$(format_location)" "$(sep)" "$(format_network)"
+	fi
+
+	local sites_file=''
+	if [[ -n $PING_KEY && -n $internet_ms && -n $dns_ip ]]; then
+		sites_file=$(mktemp)
+		curl -fsS --max-time 6 -H "x-ping-key: $PING_KEY" "$EDGE_URL/api/status" >"$sites_file" 2>/dev/null &
 	fi
 
 	[[ -n $internet_ms && -n $dns_ip ]] && latency_table
 
+	if [[ -n $sites_file ]]; then
+		wait
+		print_sites "$sites_file"
+		rm -f "$sites_file"
+	fi
+
 	echo
 	if [[ -n $internet_ms && -n $dns_ip ]]; then
-		printf '%sall good%s\n' "$GREEN" "$RESET"
+		ok_line "${GREEN}all good$RESET"
 	elif [[ -n $internet_ms ]]; then
-		printf '%sinternet works but DNS is broken; check /etc/resolv.conf or your DNS server%s\n' "$YELLOW" "$RESET"
+		warn_line "internet works but DNS is broken; check /etc/resolv.conf or your DNS server"
 		return 1
 	elif [[ -n $gateway_ms ]]; then
-		printf '%srouter answers but there is no internet; the problem is upstream of your router%s\n' "$RED" "$RESET"
+		bad_line "router answers but there is no internet; the problem is upstream of your router"
 		return 1
 	else
-		printf '%sthe router does not answer; check wifi or cable%s\n' "$RED" "$RESET"
+		bad_line "the router does not answer; check wifi or cable"
 		return 1
 	fi
+	echo
 }
 
 function main() {
 	[[ -t 1 ]] || passthrough "$@"
 
-	local host='' count=''
+	local host=''
 	while (($#)); do
 		case $1 in
 			--raw)
 				shift
 				passthrough "$@"
 				;;
-			-h | --help)
+			-h | --help | help)
 				usage
 				return 0
-				;;
-			-c)
-				[[ ${2:-} =~ ^[0-9]+$ ]] || passthrough "${ORIGINAL_ARGS[@]}"
-				count=$2
-				shift 2
 				;;
 			-*)
 				passthrough "${ORIGINAL_ARGS[@]}"
@@ -367,7 +891,7 @@ function main() {
 		return
 	fi
 
-	live_ping "$(normalize_host "$host")" "$count"
+	live_ping "$(normalize_host "$host")"
 }
 
 ORIGINAL_ARGS=("$@")

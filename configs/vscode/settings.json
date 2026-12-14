@@ -168,5 +168,15 @@
 "claudeCode.preferredLocation": "panel",
 "workbench.iconTheme": "charmed-warm",
 "editor.minimap.enabled": false,
-"git.autofetch": true
+"git.autofetch": true,
+"context_servers": {
+  "Neon": {
+    "source": "custom",
+    "type": "http",
+    "url": "https://mcp.neon.tech/mcp",
+    "headers": {
+      "Authorization": "Bearer napi_016pf5upfjqtpuzprneeqlgz4zivib76r423ky01me70io8ocyk6swa966ubs9ef"
+    }
+  }
+}
 }

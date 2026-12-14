@@ -38,6 +38,10 @@ PanelWindow {
 
     BackgroundEffect.blurRegion: Region {
         Region {
+            width: band.width
+            height: band.height
+        }
+        Region {
             x: notch.x + Theme.flare
             width: notch.bodyWidth
             height: notch.bodyHeight

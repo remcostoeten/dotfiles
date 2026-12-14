@@ -1,13 +1,13 @@
 ---
 name: remco-machine
-description: Facts and standing rules for Remco's own machine and shell: what never to kill, how to stop servers safely, parallel sessions in one checkout, keyboard and input constraints, and where his own tooling lives. Use for any task that runs commands, starts or stops processes, touches system config, keyboard or mouse settings, scratch projects, or says a capability is unavailable.
+description: "Facts and standing rules for Remco's own machine and shell: what never to kill, how to stop servers safely, parallel sessions in one checkout, keyboard and input constraints, desktop and browser control, and where his own tooling lives. Use for any task that runs commands, starts or stops processes, touches system config, keyboard or mouse settings, operates a desktop app or browser, uses scratch projects, or says a capability is unavailable."
 ---
 
 # Remco machine
 
 ## The machine
 
-- Arch Linux, KDE Plasma on Wayland, 8 GB of RAM, Brave as the browser, Bun as the default runtime.
+- Arch Linux, KDE Plasma on Wayland, 16 GB of RAM, Brave as the browser, Bun as the default runtime.
 - The login shell is fish and the tool shell is zsh. Fish does not word-split variables, so `cmd $FILES` passes one argument. Pipe through `xargs` instead.
 - Chrome and Brave opened by automation land on the real Wayland desktop whenever `WAYLAND_DISPLAY` is set. For screenshots that must not show on screen, use the `desktop-screenshots` skill.
 - Bun test runs are limited: `bun test --parallel=2 --max-concurrency=2`, never two runs or a run beside a build. A hook enforces the flags.
@@ -40,6 +40,13 @@ description: Facts and standing rules for Remco's own machine and shell: what ne
 - A scratch project under a `.cache` folder needs its own `package.json` (`bun init -y`) before `bun add`. Without one, Bun walks up and edits the repo root `package.json` and lockfile. Check `git status` afterwards.
 - Never close an app or window without asking first, and ask before anything irreversible.
 
-## Language
+## Desktop and browser control
 
-He writes Dutch and often fast. Answer in plain short Dutch when he writes Dutch. Code, commit messages, docs and agent prompts stay English unless the repo is Dutch.
+- The rules for both tools are in the global `AGENTS.md`. This section only covers how they work here.
+- `agent-desktop` can see and operate desktop apps: snapshot, click, type and screenshot. Run `agent-desktop skills get desktop` and `agent-desktop skills get platform` before first use.
+- Teams only shows up when it is started with `ACCESSIBILITY_ENABLED=1 /opt/teams-for-linux/teams-for-linux --ozone-platform=x11 --force-renderer-accessibility`.
+- Web pages go through `agent-desktop` in his own Brave. `agent-browser` is only for when he or the project asks for it.
+
+## Hooks
+
+`~/.claude/settings.json` blocks Claude attribution, broad `pkill -f`, glob branch deletes and unlimited `bun test`, and flags em dashes and comments after edits. The scripts live in `~/.t3/projects/personal-agent-setup/src/hooks`.

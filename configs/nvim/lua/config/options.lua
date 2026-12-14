@@ -33,3 +33,5 @@ vim.opt.splitright = true
 
 -- enable auto-format on save (LazyVim uses conform.nvim)
 vim.g.autoformat = true
+
+vim.g.lazyvim_php_lsp = "intelephense"

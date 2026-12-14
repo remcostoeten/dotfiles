@@ -15,26 +15,27 @@ function show_help
     echo
 
     printf "%s%sUSAGE%s\n" "$fish_color_bright_yellow" "$fish_color_bold" "$fish_color_reset"
-    printf "  %salarm%s %s[OPTIONS]%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
+    printf "  %salarm%s %s[--repeat] TIME%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
     echo
 
     printf "%s%sOPTIONS%s\n" "$fish_color_bright_yellow" "$fish_color_bold" "$fish_color_reset"
-    printf "  %s--in%s %sTIME%s      Trigger alarm after %sTIME%s\n" "$fish_color_bright_green" "$fish_color_reset" "$fish_color_cyan" "$fish_color_reset" "$fish_color_cyan" "$fish_color_reset"
+    printf "  %s--in%s %sTIME%s      Optional, trigger alarm after %sTIME%s\n" "$fish_color_bright_green" "$fish_color_reset" "$fish_color_cyan" "$fish_color_reset" "$fish_color_cyan" "$fish_color_reset"
     printf "  %s--repeat%s %sTIME%s   Repeat alarm every %sTIME%s\n" "$fish_color_bright_green" "$fish_color_reset" "$fish_color_cyan" "$fish_color_reset" "$fish_color_cyan" "$fish_color_reset"
     printf "  %s--help%s          Show this help message\n" "$fish_color_bright_green" "$fish_color_reset"
     echo
 
     printf "%s%sTIME FORMATS%s\n" "$fish_color_bright_yellow" "$fish_color_bold" "$fish_color_reset"
-    printf "  %s10s%s           10 seconds\n" "$fish_color_cyan" "$fish_color_reset"
-    printf "  %s5m%s            5 minutes\n" "$fish_color_cyan" "$fish_color_reset"
-    printf "  %s2h%s            2 hours\n" "$fish_color_cyan" "$fish_color_reset"
-    printf "  %s1h30m15s%s      1 hour, 30 minutes, 15 seconds\n" "$fish_color_cyan" "$fish_color_reset"
+    printf "  %s4, four, 4.5, 10,9                    %s %s\n" "$fish_color_cyan" "$fish_color_reset" "minutes when no unit is given (10,9 = 10m54s)"
+    printf "  %s10s, 5m, 2h, 1h30m                    %s %s\n" "$fish_color_cyan" "$fish_color_reset" "short units"
+    printf "  %s1 hour 30, an hour and a half         %s %s\n" "$fish_color_cyan" "$fish_color_reset" "words, English or Dutch"
+    printf "  %s1 hour and a quarter, half an hour    %s %s\n" "$fish_color_cyan" "$fish_color_reset" "fractions"
+    printf "  %sdrie kwartier, anderhalf uur          %s %s\n" "$fish_color_cyan" "$fish_color_reset" "Dutch"
     echo
 
     printf "%s%sEXAMPLES%s\n" "$fish_color_bright_yellow" "$fish_color_bold" "$fish_color_reset"
-    printf "  %salarm --in 10s%s                  %sSet alarm for 10 seconds%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
-    printf "  %salarm --in 1h30m%s                %sSet alarm for 1.5 hours%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
-    printf "  %salarm --repeat 5m%s               %sRepeat every 5 minutes%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
+    printf "  %salarm 4                         %s %sRing in 4 minutes%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
+    printf "  %salarm one hour and a quarter    %s %sRing in 1h15m%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
+    printf "  %salarm --repeat 5m               %s %sRepeat every 5 minutes%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
     printf "  %salarm%s                          %sInteractive mode%s\n" "$fish_color_green" "$fish_color_reset" "$fish_color_dim" "$fish_color_reset"
     echo
 
@@ -44,44 +45,8 @@ function show_help
 end
 
 function parse_time_to_seconds
-    set -l time_str $argv[1]
-    set -l total_seconds 0
-
-    # Remove spaces
-    set time_str (string replace -a ' ' '' $time_str)
-
-    # Parse hours
-    if string match -qr '\d+h' $time_str
-        set -l hours (string match -r '(\d+)h' $time_str | head -1 | string match -r '\d+')
-        if test -n "$hours"
-            set total_seconds (math $total_seconds + $hours \* 3600)
-        end
-    end
-
-    # Parse minutes (not followed by 's' to avoid matching 'ms')
-    if string match -qr '\d+m' $time_str; and not string match -qr '\d+ms' $time_str
-        set -l minutes (string match -r '(\d+)m' $time_str | head -1 | string match -r '\d+')
-        if test -n "$minutes"
-            set total_seconds (math $total_seconds + $minutes \* 60)
-        end
-    end
-
-    # Parse seconds
-    if string match -qr '\d+s' $time_str
-        set -l seconds (string match -r '(\d+)s' $time_str | head -1 | string match -r '\d+')
-        if test -n "$seconds"
-            set total_seconds (math $total_seconds + $seconds)
-        end
-    end
-
-    # If no unit specified, assume seconds
-    if not string match -qr '[hms]' $time_str
-        if string match -qr '^\d+$' $time_str
-            set total_seconds $time_str
-        end
-    end
-
-    echo $total_seconds
+    set -l lib_dir (dirname (realpath (status --current-filename)))/lib/alarm
+    python3 "$lib_dir/duration.py" $argv; or echo 0
 end
 
 function format_duration
@@ -390,7 +355,7 @@ function interactive_mode
     switch $choice
         case 1
             echo
-            printf "%sEnter duration (e.g., 10s, 5m, 1h30m): %s" "$fish_color_cyan" "$fish_color_reset"
+            printf "%sEnter duration (e.g. 4, 10,5, 1h30m, an hour and a quarter): %s" "$fish_color_cyan" "$fish_color_reset"
             read -l duration
 
             set -l seconds (parse_time_to_seconds $duration)
@@ -433,37 +398,26 @@ end
 
 # Parse arguments
 set -l mode ""
-set -l time_arg ""
+set -l time_words
 
-for i in (seq 1 $argc)
-    switch $argv[$i]
+for arg in $argv
+    switch $arg
         case --help -h
             show_help
             exit 0
-
         case --in
             set mode once
-            if test $i -lt $argc
-                set time_arg $argv[(math $i + 1)]
-            else
-                printf "%s%s[ERROR]%s --in requires a time argument\n" "$fish_color_red" "$fish_color_bold" "$fish_color_reset"
-                exit 1
-            end
-
         case --repeat
             set mode repeat
-            if test $i -lt $argc
-                set time_arg $argv[(math $i + 1)]
-            else
-                printf "%s%s[ERROR]%s --repeat requires a time argument\n" "$fish_color_red" "$fish_color_bold" "$fish_color_reset"
-                exit 1
-            end
+        case '*'
+            set time_words $time_words $arg
     end
 end
 
+set -l time_arg (string join ' ' -- $time_words)
+
 if test -z "$mode"
-    interactive_mode
-    exit 0
+    set mode once
 end
 
 if test -z "$time_arg"

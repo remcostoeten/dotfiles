@@ -30,7 +30,16 @@ return {
         bashls = {},
         -- PHP language server (completion, diagnostics, go-to-def)
         intelephense = {
-          filetypes = { "php", "twig" },
+          filetypes = { "php" },
+        },
+        twiggy_language_server = {
+          settings = {
+            twiggy = {
+              framework = "symfony",
+              phpExecutable = "php",
+              symfonyConsolePath = "bin/console",
+            },
+          },
         },
         -- CSS / SCSS / LESS (not covered by any extra)
         cssls = {},
@@ -61,6 +70,20 @@ return {
             return true
           end,
         },
+        php_cs_fixer = {
+          args = function(_, ctx)
+            local args = { "fix", "--no-interaction", "--using-cache=no" }
+            local config = vim.fs.find(
+              { ".php-cs-fixer.php", ".php-cs-fixer.dist.php" },
+              { upward = true, path = ctx.dirname }
+            )[1]
+            if not config then
+              table.insert(args, "--rules=@Symfony")
+            end
+            table.insert(args, "$FILENAME")
+            return args
+          end,
+        },
       },
       formatters_by_ft = {
         lua = { "stylua" },
@@ -68,12 +91,6 @@ return {
         sh = { "shfmt" },
         bash = { "shfmt" },
         zsh = { "shfmt" },
-        javascript = { "prettier" },
-        typescript = { "prettier" },
-        javascriptreact = { "prettier" },
-        typescriptreact = { "prettier" },
-        json = { "prettier" },
-        jsonc = { "prettier" },
         markdown = { "prettier", "markdownlint-cli2" },
         ["markdown.mdx"] = { "prettier", "markdownlint-cli2" },
         mdx = { "prettier", "markdownlint-cli2" },

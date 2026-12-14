@@ -52,3 +52,33 @@ end, { desc = "Pick colorscheme" })
 map("n", "<leader>uF", function()
   require("config.ghostty_presets").pick()
 end, { desc = "Ghostty typography preset" })
+
+local fast_scroll = { pending = 0, key = "j", timer = nil }
+
+local function fast_scroll_step()
+  if fast_scroll.pending <= 0 then
+    fast_scroll.timer:stop()
+    return
+  end
+  fast_scroll.pending = fast_scroll.pending - 1
+  vim.api.nvim_feedkeys(fast_scroll.key, "n", false)
+end
+
+local function fast_scroll_start(key)
+  if fast_scroll.key ~= key then
+    fast_scroll.pending = 0
+    fast_scroll.key = key
+  end
+  fast_scroll.pending = math.min(fast_scroll.pending + 4 * vim.v.count1, 24)
+  fast_scroll.timer = fast_scroll.timer or vim.uv.new_timer()
+  if not fast_scroll.timer:is_active() then
+    fast_scroll.timer:start(0, 6, vim.schedule_wrap(fast_scroll_step))
+  end
+end
+
+map({ "n", "x" }, "<A-j>", function()
+  fast_scroll_start("j")
+end, { desc = "Fast scroll down (4 lines, line by line)" })
+map({ "n", "x" }, "<A-k>", function()
+  fast_scroll_start("k")
+end, { desc = "Fast scroll up (4 lines, line by line)" })

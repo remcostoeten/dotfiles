@@ -61,4 +61,4 @@ $S/pixel-diff before.png after.png diff.png
 
 - A `--screen` capture holds everything visible: other chats, mail, browser tabs. Capture the one window you need, crop to what matters, and delete full-screen captures once they have served their purpose.
 - Keep captures in `/tmp/kiekje-agent`, never in `~/Pictures`.
-- A screenshot attached to a PR, an issue or any external service is published. Ask before uploading a capture of the desktop. Captures of the app under change are fine when the PR needs them; the `before-and-after` skill covers attaching them.
+- A screenshot attached to a PR, an issue or any external service is published. Ask before uploading a capture of the desktop. Captures of the app under change are fine when the PR needs them.

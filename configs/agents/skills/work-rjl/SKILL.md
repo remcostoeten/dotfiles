@@ -5,11 +5,11 @@ description: Rules for Remco's work repos for the car lease company, mainly the 
 
 # Work: RJL
 
-Work memories live in `~/.claude/projects/-home-remcostoeten-dev-work-website-2022/memory`. Read the ones that match the task before starting. This skill holds only what stays true across tickets.
+Work memories live in `~/.claude/projects/-home-remcostoeten-dev-work-website-2022/memory`. Read the ones that match the task before starting. Also read the repo's own `AGENTS.md` and the matching skill in `.agents/skills`. They win over this file. For slow pages or speed work, load `work-performance` too. This skill holds only what stays true across tickets.
 
 ## Different from the personal defaults
 
-- **Lint and format with Prettier**, not Oxlint and oxfmt, in website-2022: `npm run lint` and `npm run lint-check`. Use 2 spaces, double quotes and semicolons there and match the existing files. Run the check on changed files only, `git diff --name-only <base>..HEAD | grep -E '\.(ts|tsx|js|jsx)$' | xargs npx prettier --check`, because the repo-wide run reports build artifacts. Prettier has no parser for `.twig` and `.php`, so filter those out.
+- **Lint with Oxlint and format with oxfmt** in website-2022: `npm run lint`, `npm run format-check` and `npm run format`, or `bin/check oxfmt oxlint`. Use 2 spaces, double quotes and semicolons there and match the existing files.
 - The shared packages repo uses the personal style: oxfmt, 4 spaces, no semicolons, no trailing commas, function declarations.
 - New files are TypeScript. Existing JavaScript is not converted unless the page being built needs it.
 - Never add PostHog or other analytics tooling to the work project.
@@ -23,7 +23,7 @@ Work memories live in `~/.claude/projects/-home-remcostoeten-dev-work-website-20
 - PR descriptions and Jira tickets are a few plain sentences in the board's own voice, in Dutch for the MAR board. No headed sections, tables or acceptance lists. Show the draft first and create it after approval.
 - Look up reviewers in the project memory. Do not assign a reviewer who is not named for that stack.
 - Reach Jira, Confluence and Bitbucket through the `twg` skill and CLI, not the Atlassian MCP connector. Triage a failing Bitbucket pipeline with `twg` or the `pipeline` script in `~/.config/dotfiles/bin`.
-- A Bitbucket pipeline runs Prettier first, so a red build can be one unwrapped line. Check formatting before pushing.
+- The pipeline checks formatting, so a red build can be one unwrapped line. Run the format check before pushing.
 
 ## Design system work
 
@@ -47,4 +47,3 @@ Work memories live in `~/.claude/projects/-home-remcostoeten-dev-work-website-20
 - Verify locally against the docker Postgres. `apps/api/.env` can point at the cloud database.
 - Run PHP checks through the docker recipe in the project memory. Two of its failures are environmental.
 - Header Twig is wrapped in a `{% cache %}` block, so per-request state inside it leaks across pages.
-- AVIF image sources were shipped and deliberately reverted. Do not reintroduce them.

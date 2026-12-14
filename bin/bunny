@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO="$HOME/counterstrike/bunnyware"
+LOG_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/bunnyware/bunnyware.log"
+BACKUP_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/bunnyware/backups"
+BOLD=$'\e[1m' CYAN=$'\e[36m' GREEN=$'\e[32m' YELLOW=$'\e[33m' DIM=$'\e[2m' RESET=$'\e[0m'
+
+function usage() {
+    cat <<HELP
+${BOLD}bunny${RESET} ${DIM}builds Bunnyware and runs the unit tests${RESET}
+
+${CYAN}Usage:${RESET} bunny [options] [-- <bunnyware args>]
+       bunny start [-c] [-d] [-- <bunnyware args>]
+       bunny config [changed | backup [name] | backups | restore <backup> | <search>]
+
+${CYAN}Options:${RESET}
+  ${GREEN}-h, --help${RESET}     Show this help and exit (also: ${GREEN}bunny help${RESET})
+  ${GREEN}-b, --build${RESET}    Build and test (same as no flag, also: ${GREEN}bunny build${RESET})
+  ${GREEN}-s, --start${RESET}    Start bunnyware after a successful build (uses sudo)
+  ${GREEN}-c, --clean${RESET}    Remove the build directory first (backs up your configs before)
+  ${GREEN}-d, --debug${RESET}    Debug build instead of Release
+
+${CYAN}Start:${RESET}
+  ${GREEN}start${RESET}              Build, test, then run bunnyware in the background and give the terminal back
+                     ${DIM}Output goes to $LOG_FILE${RESET}
+
+${CYAN}Config:${RESET}
+  ${GREEN}config${RESET}             Active profile and which features are on
+  ${GREEN}config changed${RESET}     Settings that differ from the baseline defaults
+  ${GREEN}config backup [name]${RESET}  Copy every profile to a backup (also: ${GREEN}config save${RESET})
+  ${GREEN}config backups${RESET}         List the backups
+  ${GREEN}config restore <backup>${RESET} Put a backup back, after backing up the current configs
+  ${GREEN}config <search>${RESET}    Settings whose name contains <search>
+
+${CYAN}Examples:${RESET}
+  ${DIM}bunny${RESET}                  Build and test
+  ${DIM}bunny -s${RESET}               Build, test, then start
+  ${DIM}bunny start -- --x11${RESET}   Build, test, then start in the background on X11
+  ${DIM}bunny -c -s -- --x11${RESET}   Clean build, then start with the X11 backend
+  ${DIM}bunny config minimap${RESET}   Show every minimap setting
+  ${DIM}bunny config save ranked${RESET}  Back up the configs as "ranked"
+HELP
+}
+
+function config_dir() {
+    if [[ -n "${BUNNYWARE_CONFIG_DIR:-}" ]]; then
+        echo "$BUNNYWARE_CONFIG_DIR"
+    elif [[ -d "$REPO/build/configs" ]]; then
+        echo "$REPO/build/configs"
+    else
+        echo "${XDG_CONFIG_HOME:-$HOME/.config}/bunnyware/configs"
+    fi
+}
+
+function profile_file() {
+    if [[ -n "${BUNNYWARE_CONFIG:-}" ]]; then
+        echo "$BUNNYWARE_CONFIG"
+        return
+    fi
+    local dir profile
+    dir="$(config_dir)"
+    profile="$(jq -r '.default_profile // "default"' "$dir/_settings.json" 2>/dev/null || echo default)"
+    if [[ -f "$dir/$profile.json" ]]; then
+        echo "$dir/$profile.json"
+    else
+        find "$dir" -maxdepth 1 -iname "$profile.json" -print -quit
+    fi
+}
+
+readonly FORMAT_VALUE='def fmt: if type == "array" then "[" + (map(tostring) | join(", ")) + "]"
+    elif type == "number" then (. * 1000 | round / 1000 | tostring) else tostring end;'
+
+function print_rows() {
+    while IFS=$'\t' read -r key value; do
+        local color="$RESET"
+        [[ "$value" == "true" ]] && color="$GREEN"
+        [[ "$value" == "false" ]] && color="$DIM"
+        printf '  %-48s %s%s%s\n' "$key" "$color" "$value" "$RESET"
+    done
+}
+
+function config_overview() {
+    local file="$1"
+    printf '%sProfile:%s  %s\n' "$CYAN" "$RESET" "$(basename "$file" .json)"
+    printf '%sFile:%s     %s\n' "$CYAN" "$RESET" "$file"
+    printf '%sSaved:%s    %s\n' "$CYAN" "$RESET" "$(date -r "$file" '+%Y-%m-%d %H:%M')"
+    printf '%sCount:%s    %s settings\n\n' "$CYAN" "$RESET" "$(jq 'length' "$file")"
+
+    printf '%sFeatures on%s\n' "$BOLD" "$RESET"
+    jq -r 'to_entries[] | select((.key | test("_enabled$")) and .value == true) | .key | sub("_enabled$"; "")' "$file" |
+        column -c "${COLUMNS:-100}" | sed "s/^/  $GREEN/; s/\$/$RESET/"
+    printf '\n%sFeatures off%s\n' "$BOLD" "$RESET"
+    jq -r 'to_entries[] | select((.key | test("_enabled$")) and .value == false) | .key | sub("_enabled$"; "")' "$file" |
+        column -c "${COLUMNS:-100}" | sed "s/^/  $DIM/; s/\$/$RESET/"
+}
+
+function config_changed() {
+    local file="$1"
+    printf '%s%-50s %-20s %s%s\n' "$BOLD" "  setting" "yours" "default" "$RESET"
+    jq -r --slurpfile base "$REPO/assets/config/default.json" "$FORMAT_VALUE"'
+        def same($a; $b): if ($a | type) == "number" and ($b | type) == "number"
+            then (($a - $b) | fabs) < 0.0001 else $a == $b end;
+        to_entries[]
+        | .key as $k
+        | select($base[0] | has($k))
+        | select(same(.value; $base[0][$k]) | not)
+        | [$k, (.value | fmt), ($base[0][$k] | fmt)] | @tsv' "$file" |
+        while IFS=$'\t' read -r key value default; do
+            printf '  %-48s %s%-20s%s %s%s%s\n' "$key" "$YELLOW" "$value" "$RESET" "$DIM" "$default" "$RESET"
+        done
+}
+
+function config_search() {
+    local file="$1" query="$2"
+    jq -r --arg q "$query" "$FORMAT_VALUE"'
+        to_entries[] | select(.key | ascii_downcase | contains($q | ascii_downcase))
+        | [.key, (.value | fmt)] | @tsv' "$file" | print_rows
+}
+
+function config_backup() {
+    local dir name target
+    dir="$(config_dir)"
+    if ! compgen -G "$dir/*.json" >/dev/null; then
+        echo "No configs to back up in $dir" >&2
+        return 1
+    fi
+    name="$(date '+%Y-%m-%d_%H%M%S')"
+    [[ -n "${1:-}" ]] && name="$name-${1//[^A-Za-z0-9_-]/_}"
+    target="$BACKUP_DIR/$name"
+    mkdir -p "$target"
+    cp -p "$dir"/*.json "$target/"
+    printf '%sBacked up%s %s file(s) to %s\n' "$GREEN" "$RESET" "$(find "$target" -name '*.json' | wc -l)" "$target"
+}
+
+function config_backups() {
+    if [[ ! -d "$BACKUP_DIR" ]] || [[ -z "$(ls -A "$BACKUP_DIR")" ]]; then
+        echo "No backups yet. Make one with: bunny config backup [name]"
+        return
+    fi
+    local backup
+    for backup in "$BACKUP_DIR"/*/; do
+        backup="${backup%/}"
+        printf '  %s%-40s%s %s\n' "$CYAN" "$(basename "$backup")" "$RESET" \
+            "$DIM$(find "$backup" -maxdepth 1 -name '*.json' ! -name '_settings.json' -printf '%f ' | sed 's/\.json//g')$RESET"
+    done
+}
+
+function config_restore() {
+    local query="${1:-}" matches source dir
+    if [[ -z "$query" ]]; then
+        echo "Usage: bunny config restore <backup>  (see: bunny config backups)" >&2
+        return 1
+    fi
+    mapfile -t matches < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "*$query*" 2>/dev/null | sort)
+    if ((${#matches[@]} == 0)); then
+        echo "No backup matches '$query'" >&2
+        return 1
+    fi
+    if ((${#matches[@]} > 1)); then
+        echo "'$query' matches more than one backup, be more specific:" >&2
+        printf '  %s\n' "${matches[@]##*/}" >&2
+        return 1
+    fi
+    source="${matches[0]}"
+    dir="$(config_dir)"
+    if pgrep -x bunnyware >/dev/null; then
+        printf '%sBunnyware is running.%s It can overwrite the restored config when it saves. Close it first.\n' "$YELLOW" "$RESET" >&2
+        return 1
+    fi
+    if compgen -G "$dir/*.json" >/dev/null; then
+        config_backup "before-restore"
+    fi
+    mkdir -p "$dir"
+    cp -p "$source"/*.json "$dir/"
+    printf '%sRestored%s %s into %s\n' "$GREEN" "$RESET" "${source##*/}" "$dir"
+}
+
+function config_command() {
+    case "${1:-}" in
+        backup | save)
+            config_backup "${2:-}"
+            return
+            ;;
+        backups)
+            config_backups
+            return
+            ;;
+        restore)
+            config_restore "${2:-}"
+            return
+            ;;
+    esac
+    local file
+    file="$(profile_file)"
+    if [[ -z "$file" || ! -f "$file" ]]; then
+        echo "No Bunnyware config found in $(config_dir)" >&2
+        exit 1
+    fi
+    case "${1:-}" in
+        "") config_overview "$file" ;;
+        changed) config_changed "$file" ;;
+        *) config_search "$file" "$1" ;;
+    esac
+}
+
+function start_detached() {
+    local build_args=() run_args=() seen_separator=0 arg
+    for arg in "$@"; do
+        if ((seen_separator)); then
+            run_args+=("$arg")
+        elif [[ "$arg" == "--" ]]; then
+            seen_separator=1
+        else
+            build_args+=("$arg")
+        fi
+    done
+
+    if pgrep -x bunnyware >/dev/null; then
+        printf '%sBunnyware is already running%s (pid %s). Close it first.\n' "$YELLOW" "$RESET" "$(pgrep -x bunnyware | tr '\n' ' ')" >&2
+        return 1
+    fi
+    for arg in "${build_args[@]}"; do
+        if [[ "$arg" == "-c" || "$arg" == "--clean" ]] && compgen -G "$(config_dir)/*.json" >/dev/null; then
+            config_backup "before-clean"
+            break
+        fi
+    done
+
+    cd "$REPO"
+    ./build.sh -t "${build_args[@]}"
+
+    mkdir -p "$(dirname "$LOG_FILE")"
+    : >"$LOG_FILE"
+    sudo -b --preserve-env=DISPLAY,XAUTHORITY,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,XDG_SESSION_TYPE \
+        sh -c 'log="$1"; shift; exec setsid "$@" >>"$log" 2>&1 </dev/null' \
+        sh "$LOG_FILE" ./build/bunnyware "${run_args[@]}"
+
+    sleep 1
+    if pgrep -x bunnyware >/dev/null; then
+        printf '%sBunnyware started%s in the background (pid %s)\n' "$GREEN" "$RESET" "$(pgrep -x bunnyware | tr '\n' ' ')"
+        printf '%sLog: %s%s\n' "$DIM" "$LOG_FILE" "$RESET"
+    else
+        printf '%sBunnyware exited right away.%s Last log lines:\n' "$YELLOW" "$RESET" >&2
+        tail -n 20 "$LOG_FILE" >&2
+        return 1
+    fi
+}
+
+if [[ "${1:-}" == "start" ]]; then
+    shift
+    start_detached "$@"
+    exit $?
+fi
+
+if [[ "${1:-}" == "config" ]]; then
+    config_command "${2:-}" "${3:-}"
+    exit 0
+fi
+
+args=()
+passthrough=0
+for arg in "$@"; do
+    if ((passthrough)); then
+        args+=("$arg")
+        continue
+    fi
+    case "$arg" in
+        -h | --help | help)
+            usage
+            exit 0
+            ;;
+        -b | --build | build) ;;
+        --)
+            passthrough=1
+            args+=("$arg")
+            ;;
+        *) args+=("$arg") ;;
+    esac
+done
+
+for arg in "${args[@]}"; do
+    [[ "$arg" == "--" ]] && break
+    if [[ "$arg" == "-c" || "$arg" == "--clean" ]] && compgen -G "$(config_dir)/*.json" >/dev/null; then
+        config_backup "before-clean"
+        break
+    fi
+done
+
+cd "$REPO"
+exec ./build.sh -t "${args[@]}"

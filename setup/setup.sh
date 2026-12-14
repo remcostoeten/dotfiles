@@ -28,7 +28,7 @@ Options:
     --verbose       Show detailed output
     --passwordless-sudo
                     Configure passwordless sudo for the current user
-    --category C    Install only specific category (essential, langs, fonts, tools, terminals, curl-tools, npm-tools, git-tools, editors, docker, system, hardware, media, desktop, gnome, kde, quickshell, clone, hyprland, keybind-manager, phonedrop)
+    --category C    Install only specific category (essential, langs, fonts, tools, terminals, curl-tools, npm-tools, git-tools, editors, docker, system, hardware, media, desktop, gnome, kde, quickshell, clone, hyprland, keybind-manager, phonedrop, apps)
     --package P     Install specific package
     --snapshot      Save this machine's packages, KDE settings, autostart and services to setup/state
     -h, --help      Show this help message
@@ -726,6 +726,9 @@ install_category() {
             ;;
         quickshell)
             try install_quickshell_bar
+            ;;
+        apps)
+            install_own_apps
             ;;
         clone)
             restore_machine

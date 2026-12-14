@@ -7,6 +7,7 @@ type Provider = {
 	cnames?: string[];
 	headers?: string[];
 	server?: RegExp;
+	ips?: RegExp;
 };
 
 export type HostingMatch = {
@@ -20,7 +21,8 @@ const PROVIDERS: Provider[] = [
 	{ name: "Netlify", layer: "platform", cnames: ["netlify.app", "netlify.com", "netlifyglobalcdn.com"], headers: ["x-nf-request-id"], server: /^netlify$/i },
 	{ name: "Cloudflare Pages", layer: "platform", cnames: ["pages.dev"] },
 	{ name: "Cloudflare Workers", layer: "platform", cnames: ["workers.dev"] },
-	{ name: "GitHub Pages", layer: "platform", asns: [36459], cnames: ["github.io"], headers: ["x-github-request-id"], server: /^github\.com$/i },
+	{ name: "GitHub Pages", layer: "platform", cnames: ["github.io"], ips: /^185\.199\.(10[89]|11[01])\./ },
+	{ name: "GitHub", layer: "hosting", asns: [36459] },
 	{ name: "Fly.io", layer: "platform", asns: [40509], cnames: ["fly.dev", "edgeapp.net"], headers: ["fly-request-id"], server: /^fly\//i },
 	{ name: "Render", layer: "platform", cnames: ["onrender.com"], headers: ["rndr-id", "x-render-origin-server"] },
 	{ name: "Railway", layer: "platform", cnames: ["railway.app"], headers: ["x-railway-request-id", "x-railway-edge"], server: /^railway/i },
@@ -91,10 +93,10 @@ function matchesDomain(name: string, domain: string) {
  * layers at once, such as Vercel behind Cloudflare; the most specific layer comes first.
  *
  * @example
- * const matches = detectHosting({ asn: 16509, cnames: ["cname.vercel-dns.com"], headers })
+ * const matches = detectHosting({ ip: "76.76.21.21", asn: 16509, cnames: ["cname.vercel-dns.com"], headers })
  * const provider = matches[0]?.name
  */
-export function detectHosting(input: { asn: number | null; cnames: string[]; headers: Headers | null }) {
+export function detectHosting(input: { ip: string; asn: number | null; cnames: string[]; headers: Headers | null }) {
 	const matches = new Map<string, HostingMatch>();
 
 	function add(provider: Provider, evidence: string) {
@@ -114,6 +116,7 @@ export function detectHosting(input: { asn: number | null; cnames: string[]; hea
 			if (input.headers?.has(header)) add(provider, `header ${header}`);
 		}
 		if (server && provider.server?.test(server)) add(provider, `server: ${server}`);
+		if (provider.ips?.test(input.ip)) add(provider, `ip ${input.ip}`);
 	}
 
 	return [...matches.values()].sort((a, b) => LAYER_ORDER[a.layer] - LAYER_ORDER[b.layer]);

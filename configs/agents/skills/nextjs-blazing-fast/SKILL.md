@@ -1,6 +1,6 @@
 ---
 name: nextjs-blazing-fast
-description: Make a Next.js App Router app fast and prove it. Covers the Next 16.3+ stack (Cache Components with 'use cache', cacheTag, cacheLife and updateTag, Suspense streaming, Partial Prefetching, React Compiler, inlined CSS, typed routes, View Transitions), the static-shell refactor patterns that make navigations instant, server and bundle performance rules (waterfalls, RSC serialization, React.cache, after(), barrel imports, next/dynamic), NextFaster-style image prefetching, and the verification loop that proves the result with @next/playwright instant() guards, skeleton CLS and pixel-diff QA, and runtime checks through /_next/mcp. Use whenever the user wants a Next.js site or route faster or instant, mentions slow navigations, loading spinners, skeleton or Suspense fallback quality, layout shift, Core Web Vitals, TBT, LCP or TTI, ISR or caching strategy, cacheComponents, 'use cache', partialPrefetching, prefetch = 'partial', reactCompiler, blocking-prerender build errors, instant() tests, or upgrading to Next 16+. Also use it to judge whether an app fits this stack, and proactively when a Next.js app still uses export const revalidate or dynamic segment configs. Not for non-Next frameworks or the Pages Router; for page-load measurement without code changes use web-perf.
+description: "Make a Next.js App Router app fast and prove it. Finds the bottleneck first, then covers Cache Components ('use cache', cacheTag, cacheLife, updateTag), static-shell and Suspense patterns for instant navigation, Partial Prefetching per link, client bundle audits, server waterfalls, skeleton quality, image prefetching, Fast Link, and checks through instant() tests and /_next/mcp. Use when a Next.js route, request, startup or navigation is slow or the cause is unknown, when client JavaScript is too heavy, for loading spinners, skeletons, layout shift, Core Web Vitals, caching or ISR strategy, cacheComponents, partialPrefetching, reactCompiler, blocking-prerender build errors, instant() tests, @fast-link/next, or upgrading to Next 16+, and to confirm that an edit works in the running app. Also use it when an app still uses export const revalidate or dynamic. Not for other frameworks or the Pages Router. For page-load measurement without code changes use web-perf."
 ---
 
 # Making Next.js apps blazingly fast
@@ -12,6 +12,16 @@ Three ideas carry the whole skill:
 1. **Static by default, dynamic holes explicit.** Under `cacheComponents` everything prerenders unless you mark it. Uncached data, request data and nondeterministic values must be cached or sit behind `<Suspense>`. The build errors this produces are the feature working.
 2. **Maximize the static shell.** Hoist everything that renders the same for every request above the boundaries. Push each `<Suspense>` down to the single read it guards. One coarse boundary near the top is the main anti-pattern.
 3. **Prove it, don't eyeball it.** An instant route is one whose shell commits under the `instant()` lock on a production build. A good skeleton is one that matches the loaded layout at every breakpoint. Both are tested, and the tests ship.
+
+## Diagnose first
+
+When the user reports something slow and the cause is unknown, find the bottleneck before changing code. Only edit when asked.
+
+- **Slow or intermittent request:** keep the running dev server, reproduce the request, then run `next experimental-request-insights list` and `get` to inspect it. Pass `--url` if it cannot find the server. If Request Insights is off, ask before setting `experimental.requestInsights: true`, then restart and reproduce it once. A request from before that cannot be recovered.
+- **Slow startup, slow navigation or too much client JavaScript:** start with track F in audit mode.
+- **Unknown:** compare server response time with browser network and main-thread time, and follow the larger one.
+
+Report the measured bottleneck, the evidence and the next step.
 
 ## Version gate
 
@@ -42,9 +52,12 @@ Give the user a verdict per area, not per app: "caching fits the catalog pages b
 | Better loading states, less layout shift on stream-in | C. Skeleton fidelity | `references/skeleton-qa.md` |
 | General server, bundle and data-fetching speed | D. Server and bundle rules | `references/server-and-bundle.md` |
 | Image-heavy navigation, analytics, image cache | E. NextFaster layer | `references/nextfaster-patterns.md` |
+| Less JavaScript in the browser, or an audit of it | F. Bundle audit | `references/bundle-audit.md` |
+| Choose what a specific link loads before the click | G. Prefetch per link | `references/prefetch-optimizer.md` |
+| Links that react on press instead of on click | H. Fast Link | `references/fast-link.md` |
 | Confirm an edit works in the running app | Dev loop | `references/dev-loop.md` |
 
-Tracks compose in the order A, B, C. D and E are independent and can run any time.
+Tracks compose in the order A, B, C. D, E and F are independent and can run any time. G needs A with Partial Prefetching turned on. H comes last, because it saves at most the time a mouse button is held.
 
 ## Track A: adopt the stack (summary)
 

@@ -6,7 +6,9 @@ if [[ -x "$tui" && -t 0 && -t 1 ]]; then
   esac
 fi
 cli="$HOME/.config/dotfiles/apps/todo-tui/cli"
+bun="$HOME/.bun/bin/bun"
+[[ -x "$bun" ]] || bun=bun
 if [[ -f "$cli/dist/todo.mjs" ]]; then
-  exec bun "$cli/dist/todo.mjs" "$@"
+  exec "$bun" "$cli/dist/todo.mjs" "$@"
 fi
-exec bun "$cli/todo.ts" "$@"
+exec "$bun" "$cli/todo.ts" "$@"

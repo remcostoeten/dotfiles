@@ -8,6 +8,7 @@ WINDOW_HEIGHT=1440
 ASPECT_MODE=0
 DISABLE_HDR=1
 VRR_POLICY=automatic
+DISPLAY_MODE=2560x1440@144
 
 STEAM_ROOT="${STEAM_ROOT:-$HOME/.local/share/Steam}"
 SELF="$(realpath "$0")"
@@ -24,6 +25,7 @@ declare -A VIDEO=(
   [setting.videocfg_fsr_detail]=0
   [setting.videocfg_ao_detail]=0
   [setting.shaderquality]=0
+  [setting.r_texturefilteringquality]=4
   [setting.videocfg_particle_detail]=0
   [setting.videocfg_shadow_quality]=0
   [setting.videocfg_dynamic_shadows]=1
@@ -78,7 +80,17 @@ output_field() {
   '
 }
 
+output_mode_id() {
+  display_state | awk -v output="$1" -v pattern="$2" '
+    $1 == "Output:" { current = $3 }
+    current == output && $1 == "Modes:" {
+      for (i = 2; i <= NF; i++) if ($i ~ pattern) { split($i, mode, ":"); print mode[1]; exit }
+    }
+  '
+}
+
 restore_display() {
+  [[ -n "$mode_before" ]] && kscreen-doctor "output.$output.mode.$mode_before" >/dev/null
   [[ "$hdr_before" == enabled ]] && kscreen-doctor "output.$output.hdr.enable" >/dev/null
   [[ -n "$vrr_before" ]] && kscreen-doctor "output.$output.vrrpolicy.$vrr_before" >/dev/null
   return 0
@@ -90,7 +102,11 @@ launch() {
   output="$(primary_output)"
   hdr_before="$(output_field "$output" HDR)"
   vrr_before="$(output_field "$output" Vrr)"
+  mode_before="$(output_mode_id "$output" '\\*')"
   trap restore_display EXIT
+
+  game_mode="$(output_mode_id "$output" "^[0-9]+:${DISPLAY_MODE}")"
+  [[ -n "$game_mode" && "$game_mode" != "$mode_before" ]] && kscreen-doctor "output.$output.mode.$game_mode" >/dev/null
 
   kscreen-doctor "output.$output.vrrpolicy.$VRR_POLICY" >/dev/null
   if [[ "$DISABLE_HDR" == 1 && "$hdr_before" == enabled ]]; then
@@ -98,7 +114,7 @@ launch() {
   fi
 
   gamemoderun gamescope -W "$WINDOW_WIDTH" -H "$WINDOW_HEIGHT" -w "$WIDTH" -h "$HEIGHT" \
-    -r 144 -S stretch -b -f --force-grab-cursor -- "$@" -fullscreen -w "$WIDTH" -h "$HEIGHT"
+    -r 144 -S stretch -b -f --force-grab-cursor -- "$@" +exec autoexec.cfg -fullscreen -w "$WIDTH" -h "$HEIGHT"
 }
 
 install() {

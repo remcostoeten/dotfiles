@@ -32,6 +32,8 @@ env-private/env.bak
 
 # User secrets and sensitive data
 secrets/
+!apps/secrets/
+!apps/secrets/cmd/secrets/
 postgres/
 *.log
 *.secret
@@ -71,3 +73,6 @@ aliases/.kuizer/
 configs/ghostty/themes/pocket
 configs/ghostty/themes/pocket-gtk.css
 configs/starship/prompts/pocket.toml
+
+apps/.wrangler/
+bin/secrets

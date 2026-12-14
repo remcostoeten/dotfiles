@@ -1,6 +1,6 @@
 ---
 name: vercel-to-cloudflare
-description: Migrate any of Remco's Next.js sites from Vercel to a Cloudflare Worker built with vinext and the cf CLI, attach its domains, carry secrets over without reading them, and restore spoar analytics when the site uses it. Written for this machine's toolchain (cf CLI, vinext, Bun, Brave on KDE Wayland, 8 GB RAM). Use whenever the user wants a site hosted on Cloudflare instead of Vercel, when a Vercel deployment returns 402 DEPLOYMENT_DISABLED, when redeploying a vinext Worker, when attaching or swapping custom domains on a Worker, when Worker secrets need to come from a local .env or from Vercel, or when a spoar `/_ra` analytics proxy has no secret.
+description: "Host Next.js sites on Cloudflare Workers with vinext and the cf CLI. Covers moving any of Remco's sites from Vercel, starting a new Next.js site on Cloudflare, attaching domains, carrying secrets over without reading them, and restoring spoar analytics. Use whenever a site should run on Cloudflare instead of Vercel, when converting a Next.js app to vinext, when a Vercel deployment returns 402 DEPLOYMENT_DISABLED, when redeploying a vinext Worker, when attaching or swapping custom domains on a Worker, when Worker secrets come from a local .env or from Vercel, or when a spoar `/_ra` analytics proxy has no secret."
 ---
 
 # Vercel to Cloudflare Workers
@@ -16,7 +16,7 @@ Placeholders: `<repo>` is the site's checkout, `<name>` the Worker name, `<zone>
 - Never type into the user's desktop with `ydotool` or `xdotool`: focus is usually on their own window.
 - Never kill the user's apps, Brave included.
 - Build the committed `HEAD` in a worktree, never the working tree, so the user's uncommitted edits are not shipped.
-- 8 GB RAM: run builds one at a time with `NODE_OPTIONS=--max-old-space-size=3072` and `run_in_background: true`, so an OOM or a harness restart does not take the build with it (exit 137 means it was killed; rerun).
+- Run builds one at a time with `NODE_OPTIONS=--max-old-space-size=3072` and `run_in_background: true`, so an OOM or a harness restart does not take the build with it (exit 137 means it was killed; rerun).
 
 ## Toolchain facts
 
@@ -41,7 +41,7 @@ Placeholders: `<repo>` is the site's checkout, `<name>` the Worker name, `<zone>
 
 Skip when `cloudflare.config.ts`, `vite.config.ts` and a `build:vinext` script exist.
 
-1. Add `vinext` and `cf` as devDependencies with Bun, and a `build:vinext` script. Follow the `nextjs-on-cloudflare` skill for the Vite config and entrypoint (`vinext/server/fetch-handler`).
+1. Add `vinext` and `cf` as devDependencies with Bun, and a `build:vinext` script. Read `references/vinext.md` for the compatibility check, Vite config and package changes, and use the entrypoint (`vinext/server/fetch-handler`).
 2. Write `cloudflare.config.ts` with `name: '<name>'` (the repo name in kebab case), today's `compatibilityDate`, `compatibilityFlags: ['nodejs_compat']`, an `ASSETS` binding, a `VINEXT_KV_CACHE` KV binding, and one `bindings.secret()` per server-side env var from phase 1. `NEXT_PUBLIC_*` vars are not secrets.
 3. Port `vercel.json`: redirects and rewrites into `next.config.*`, headers into `public/_headers`, crons into Worker cron triggers or a scheduled GitHub workflow.
 4. Commit the scaffold on a branch so phase 3 builds it; tell the user it is there.

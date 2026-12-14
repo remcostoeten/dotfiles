@@ -8,16 +8,6 @@ return {
     opts = {},
   },
 
-  -- widen the default explorer width
-  {
-    "nvim-neo-tree/neo-tree.nvim",
-    opts = {
-      filesystem = {
-        window = { width = 35 },
-      },
-    },
-  },
-
   -- treesitter parsers
   {
     "nvim-treesitter/nvim-treesitter",

@@ -140,7 +140,7 @@ Most commands follow the same pattern: the implementation lives in `scripts/`, a
 | `alarm` | Alarm launcher and alarm state helpers | `-` | `alarm --in 15m` |
 | `wallpaper` | Wallpaper selection and rotation | [scripts/wallpaper](scripts/wallpaper) | `wallpaper help`<br>`wallpaper r`<br>`wallpaper o` |
 | `db` | Database connection manager and helper UI | [scripts/db](scripts/db) | `db connections`<br>`db connect postgres`<br>`db turso` |
-| `secret` | Local secret manager | [scripts/secret](scripts/secret) | `secret --add`<br>`secret -v`<br>`secret --help` |
+| `secret` / `secrets` | Local secret manager (TUI + CLI) | [apps/secrets](apps/secrets) | `secrets`<br>`secret set NAME -e VAR -d text`<br>`secret get NAME` |
 | `ui` | UI toolkit for component analysis | [scripts/ui](scripts/ui) | `ui toolkit --help` |
 | `create` | Smart file and directory creation helper | [scripts/create](scripts/create) | `create src/utils/file.ts`<br>`create components/button/`<br>`create --history 25` |
 | `fastfetch-startup` | Startup banner runner | `-` | `fastfetch-startup` |

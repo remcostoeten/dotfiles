@@ -1,6 +1,6 @@
 ---
 name: instant-app
-description: The performance contract for apps that must feel instant — Linear-style task apps, note apps, dashboards, any local-first or optimistic UI on web or desktop. Defines what "instant" means (same-frame feedback, no async boundary on interaction paths), the millisecond budgets, the hard invariants, and the per-interaction render allowances, and doubles as a review checklist. Use this whenever the user starts a new app and says it should be fast, instant, snappy, "no loading times", "like Linear", local-first, or offline-capable; whenever a change adds a spinner, skeleton, `await` in an event handler, lazy route, or fetch-on-navigate; and whenever reviewing a diff in an app that already adopted this contract. Entry point for the instant-* skill set — read it first, then follow its pointers to instant-store, instant-startup, instant-perf-harness, and instant-sync-choice.
+description: "The performance contract for apps that must feel instant: Linear-style task apps, note apps, dashboards, and any local-first or optimistic UI on web or desktop. Defines the millisecond budgets, hard invariants and render allowances, and works as a review checklist. Its references cover the client store and optimistic writes, startup without a loading screen, benchmarks that prove the budgets, and choosing a sync engine. Use when a new app should be fast, instant, snappy, local-first or offline-capable; when a change adds a spinner, skeleton, await in an event handler, lazy route or fetch on navigation; when choosing state management or a sync engine for such an app; when debugging re-renders or typing lag; when an app shows a loading screen on reload; or when setting up a performance gate."
 ---
 
 # Instant app contract
@@ -11,7 +11,7 @@ An app feels instant because of one rule, not because of a language or framework
 
 Rust, SQLite, Tauri, WASM — none of those make an app fast. An app written in plain React is instant when the rule holds and sluggish when it does not. Everything below is that rule made specific enough to build against and to review against.
 
-Startup is the one place expensive work is allowed. Spend the budget there deliberately (see `instant-startup`), then never pay again.
+Startup is the one place expensive work is allowed. Spend the budget there deliberately (see `references/startup.md`), then never pay again.
 
 ## What "instant" means
 
@@ -19,7 +19,7 @@ Same-frame feedback with no visible intermediate state. The user's input and the
 
 ## Budgets
 
-Measure on a production build on fixed hardware (see `instant-perf-harness`). Dev builds lie.
+Measure on a production build on fixed hardware (see `references/perf-harness.md`). Dev builds lie.
 
 | Interaction | Target |
 | --- | --- |
@@ -91,7 +91,7 @@ Report findings as: the interaction path, which invariant it breaks, and the sma
 
 ## Where to go next
 
-- State layer and optimistic writes → `instant-store`
-- Boot sequence, auth without a loading screen, bundling → `instant-startup`
-- Proving the budgets with numbers → `instant-perf-harness`
-- Picking how data reaches the server → `instant-sync-choice`
+- State layer and optimistic writes → `references/store.md`
+- Boot sequence, auth without a loading screen, bundling → `references/startup.md`
+- Proving the budgets with numbers → `references/perf-harness.md`
+- Picking how data reaches the server → `references/sync-choice.md`
