@@ -34,7 +34,13 @@ function link {
 if ! command -v agent-desktop >/dev/null 2>&1; then
     command -v npm >/dev/null 2>&1 || { warn "npm not found, run setup/setup.sh first"; exit 1; }
     log "Installing agent-desktop"
-    npm install -g agent-desktop@1.2.0
+    prefix="$(npm config get prefix)"
+    if [ -w "$prefix/lib" ] || [ -w "$prefix" ]; then
+        npm install -g agent-desktop@1.2.0
+    else
+        npm install -g --prefix "$HOME/.local" agent-desktop@1.2.0
+        export PATH="$HOME/.local/bin:$PATH"
+    fi
 fi
 log "agent-desktop $(agent-desktop version 2>/dev/null | head -1)"
 
