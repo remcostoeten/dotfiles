@@ -21,8 +21,34 @@ skill — single source of truth for agent skills ($SKILLS_DIR)
       skill add npx skills add vercel-labs/agent-skills -s react-best-practices
   skill rm <name>...                      remove from the dotfiles and all targets
   skill sync                              link every skill into: ${TARGETS[*]}
+                                          and every Claude profile (~/.claude-*, \$CLAUDE_CONFIG_DIR)
   skill ls                                list skills and link status
 EOF
+}
+
+function claude_profiles() {
+    local dir
+    for dir in "$HOME"/.claude-*/ ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/"}; do
+        dir="${dir%/}"
+        [[ -d "$dir" && "$(readlink -f "$dir")" != "$(readlink -f "$HOME/.claude")" ]] || continue
+        [[ -d "$dir/projects" || -f "$dir/settings.json" || -f "$dir/.credentials.json" || -e "$dir/skills" ]] || continue
+        printf '%s\n' "$dir"
+    done | sort -u
+}
+
+function add_profile_targets() {
+    local profile
+    while IFS= read -r profile; do
+        if [[ -L "$profile/skills" || ! -e "$profile/skills" ]]; then
+            [[ "$(readlink -f "$profile/skills")" == "$(readlink -f "$HOME/.claude/skills")" ]] && continue
+            [[ -L "$profile/skills" ]] && rm "$profile/skills"
+            mkdir -p "$HOME/.claude/skills"
+            ln -s "$HOME/.claude/skills" "$profile/skills"
+            info "linked $profile/skills → ~/.claude/skills"
+        else
+            TARGETS+=("$profile/skills")
+        fi
+    done < <(claude_profiles)
 }
 
 function backup() {
@@ -84,6 +110,7 @@ function link_target() {
 
 function cmd_sync() {
     ensure_agents_home
+    add_profile_targets
     local target
     for target in "${TARGETS[@]}"; do
         collect_target "$target"
@@ -108,6 +135,7 @@ function cmd_add() {
 
 function cmd_rm() {
     [[ $# -gt 0 ]] || die "usage: skill rm <name>..."
+    add_profile_targets
     local name target
     for name in "$@"; do
         [[ -d "$SKILLS_DIR/$name" ]] || { warn "no skill named $name"; continue; }
@@ -121,6 +149,7 @@ function cmd_rm() {
 
 function cmd_ls() {
     local skill name target status
+    add_profile_targets
     for skill in "$SKILLS_DIR"/*/; do
         skill="${skill%/}"
         [[ -f "$skill/SKILL.md" ]] || continue
