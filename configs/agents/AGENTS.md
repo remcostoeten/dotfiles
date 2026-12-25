@@ -68,6 +68,7 @@ The `agent-desktop` MCP server operates my real KDE Plasma Wayland desktop and m
 ### Pick the tool
 
 - Use terminal commands, files or an API when they are enough. Use web search or fetch when you only need to read a public page.
+- Check several URLs in one parallel command with a time limit, not in a `for` loop: `printf '%s\n' <url> <url> | xargs -P8 -I{} curl -s -o /dev/null --max-time 10 -w '%{http_code} %{time_total}s {}\n' {}`.
 - Use `agent-desktop` when a task needs a GUI, my logged-in browser or an interactive website.
 - Check your own work in the browser with `agent-desktop` against a dev server that is already running, or start one if none is. Do not write or run a Playwright, Puppeteer or Selenium script for a check or a screenshot, even when the project already has it installed, and do not make a production build just to look at a page.
 - Never install Playwright, Puppeteer or Selenium, and never start a second browser or a copy of my profile. Use `agent-browser` only when I name it or the project's own instructions call for it. Run it headless.
