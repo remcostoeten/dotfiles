@@ -26,7 +26,7 @@ strip = true
 
 - Judge smoothness on `cargo build --release`, never on a plain debug build.
 - Changing a profile recompiles every dependency once (20 minutes on a small machine). Do it at project start, not mid-session.
-- On machines with 8 to 16 GB: `-j 2`, one cargo command at a time, never two agents building in the same tree at once. OOM kills show up as `Killed process ... (rust-lld)` in `journalctl -k`.
+- Cap parallel jobs by RAM: `-j 2` on 8 GB, `-j 6` on 16 GB. One cargo command at a time, never two agents building in the same tree at once. OOM kills show up as `Killed process ... (rust-lld)` in `journalctl -k`.
 
 ## 2. App structure
 
