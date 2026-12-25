@@ -39,3 +39,5 @@ sleep 1 &
 expect 0 "waits for a process to exit" pid "$!" --timeout 10
 
 expect 2 "unknown mode" nonsense target
+expect 2 "bad log regex" log "$log" 'ready(' --timeout 30
+expect 2 "bad --fail regex" log "$log" ready --fail 'a[' --timeout 30

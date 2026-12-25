@@ -74,6 +74,12 @@ case "$mode" in
 esac
 [[ "$timeout" =~ ^[0-9]+$ ]] || die_usage "--timeout takes whole seconds"
 
+for expression in "$pattern" "$fail_pattern"; do
+    [ -n "$expression" ] || continue
+    grep -qE -e "$expression" </dev/null 2>/dev/null
+    [ $? -ne 2 ] || die_usage "bad regex: $expression"
+done
+
 alive() {
     [ -e "/proc/$1" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null
 }
