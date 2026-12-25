@@ -3,6 +3,10 @@
 # Cat wrapper using bat --plain
 # This provides syntax highlighting while maintaining cat-like behavior
 
+if [ ! -t 1 ]; then
+    exec /bin/cat "$@"
+fi
+
 # Check if batcat is available (Ubuntu package name)
 if command -v batcat &> /dev/null; then
     exec batcat --plain --paging=never "$@"

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$SCRIPT_DIR/tree" "$@" --ui --free
+if [ -t 0 ] && [ -t 1 ]; then
+    exec "$SCRIPT_DIR/tree" "$@" --ui --free
+fi
+
+exec /usr/bin/free "$@"
