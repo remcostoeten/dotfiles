@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -u
+
+usage() {
+    cat <<'EOF'
+wait-for: block until something is ready, and stop early when it cannot become ready
+
+USAGE
+  wait-for http URL            any HTTP response counts as up
+  wait-for port [HOST:]PORT    a TCP connection succeeds (default host 127.0.0.1)
+  wait-for log FILE REGEX      a line in FILE matches REGEX (grep -E)
+  wait-for pid PID             the process exits
+
+OPTIONS
+  --timeout SECONDS   give up after this long (default 90)
+  --pid PID           fail as soon as this process is gone
+  --log FILE          print the end of FILE on failure
+  --fail REGEX        fail as soon as a line in the log matches
+
+EXIT
+  0 ready, 1 cannot become ready, 2 usage, 124 timed out
+EOF
+}
+
+mode=""
+target=""
+pattern=""
+timeout=90
+watch_pid=""
+log_file=""
+fail_pattern=""
+
+die_usage() {
+    printf 'wait-for: %s\n\n' "$1" >&2
+    usage >&2
+    exit 2
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h | --help) usage; exit 0 ;;
+        --timeout | --pid | --log | --fail)
+            [ $# -ge 2 ] || die_usage "$1 needs a value"
+            case "$1" in
+                --timeout) timeout="$2" ;;
+                --pid) watch_pid="$2" ;;
+                --log) log_file="$2" ;;
+                --fail) fail_pattern="$2" ;;
+            esac
+            shift 2
+            ;;
+        *)
+            if [ -z "$mode" ]; then
+                mode="$1"
+            elif [ -z "$target" ]; then
+                target="$1"
+            elif [ "$mode" = log ] && [ -z "$pattern" ]; then
+                pattern="$1"
+            else
+                die_usage "unexpected argument: $1"
+            fi
+            shift
+            ;;
+    esac
+done
+
+case "$mode" in
+    http | port | pid) [ -n "$target" ] || die_usage "$mode needs a target" ;;
+    log)
+        [ -n "$pattern" ] || die_usage "log needs a file and a regex"
+        log_file="$target"
+        ;;
+    *) die_usage "unknown mode: ${mode:-none}" ;;
+esac
+[[ "$timeout" =~ ^[0-9]+$ ]] || die_usage "--timeout takes whole seconds"
+
+for expression in "$pattern" "$fail_pattern"; do
+    [ -n "$expression" ] || continue
+    grep -qE -e "$expression" </dev/null 2>/dev/null
+    [ $? -ne 2 ] || die_usage "bad regex: $expression"
+done
+
+alive() {
+    [ -e "/proc/$1" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null
+}
+
+matches() {
+    [ -f "$1" ] && grep -qE -e "$2" -- "$1"
+}
+
+ready() {
+    case "$mode" in
+        http) curl -s -o /dev/null --max-time 5 "$target" ;;
+        port)
+            local host=127.0.0.1 port="$target"
+            if [[ "$target" == *:* ]]; then
+                host="${target%:*}"
+                port="${target##*:}"
+            fi
+            timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$host" "$port" 2>/dev/null
+            ;;
+        log) matches "$target" "$pattern" ;;
+        pid) ! alive "$target" ;;
+    esac
+}
+
+finish() {
+    printf 'wait-for: %s after %ss\n' "$2" "$SECONDS"
+    if [ "$1" -ne 0 ] && [ -f "$log_file" ]; then
+        printf -- '--- last lines of %s\n' "$log_file"
+        tail -n 20 -- "$log_file"
+    fi
+    exit "$1"
+}
+
+SECONDS=0
+while :; do
+    gone=0
+    [ -n "$watch_pid" ] && ! alive "$watch_pid" && gone=1
+    if [ -n "$fail_pattern" ] && matches "$log_file" "$fail_pattern"; then
+        finish 1 "failed, the log matched '$fail_pattern'"
+    fi
+    ready && finish 0 "$mode $target ready"
+    [ "$gone" -eq 1 ] && finish 1 "failed, process $watch_pid exited"
+    [ "$SECONDS" -ge "$timeout" ] && finish 124 "timed out waiting for $mode $target"
+    sleep 0.3
+done

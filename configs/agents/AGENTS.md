@@ -45,6 +45,14 @@ This machine has 16 GB of RAM and often runs several agents at once.
 - In Rust, use `cargo check -p <crate>` while working. Run `cargo build`, `cargo test` or `cargo clippy` only when you need the binary, the test result or the lint result, and limit them to the crate with `-p`. Use `--release` only for a release, an install or a performance measurement. Never run `cargo clean` to fix a build without a concrete reason.
 - Run one heavy command at a time: no build beside another build or test suite. Check for running ones first with `pgrep -x -a 'cargo|rustc'` or `ps`, and wait when another agent is building.
 
+## Waiting
+
+Never pad a command with a fixed `sleep` in the hope that something is ready by then.
+
+- A server, port, log line or process: `wait-for http|port|log|pid`, with `--pid` and `--log` for a process you started, so a crash ends the wait at once. See `wait-for --help`.
+- Your own background task: end the turn or use the harness wait tool. It reports completion by itself.
+- Codex, polling a running cell or session: yield 30000 ms or more. The call returns early when the process exits.
+
 ## Replies
 
 - Keep replies short. No option overviews, long reports, process narration or offers.
