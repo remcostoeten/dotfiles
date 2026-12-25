@@ -181,6 +181,45 @@ watch_pipeline() {
     done
 }
 
+cmd_wait() {
+    local branch="${1:-$(current_branch)}" commit response row num state="" errors=0
+    local timeout="${PIPELINE_WAIT_TIMEOUT:-1800}" interval="${PIPELINE_WAIT_INTERVAL:-10}" grace="${PIPELINE_WAIT_GRACE:-90}"
+    [ -n "$branch" ] || die "Could not determine branch. Pass one: pipeline -w <branch>"
+    commit="$(git rev-parse --verify --quiet "refs/remotes/origin/$branch")" || die "origin/$branch is unknown. Push or fetch it first."
+    require_auth || return 2
+    SECONDS=0
+    while :; do
+        if response="$(api GET "pipelines/?sort=-created_on&pagelen=30")" &&
+            row="$(jq -r --arg b "$branch" --arg c "$commit" '
+                [.values[] | select(.target.ref_name == $b) |
+                    select((.target.commit.hash // "") as $h | $h != "" and ($c | startswith($h)))][0] // empty |
+                [.build_number, (.state.result.name // .state.stage.name // .state.name)] | @tsv' <<< "$response" 2>/dev/null)"; then
+            errors=0
+            if [ -n "$row" ]; then
+                IFS=$'\t' read -r num state <<< "$row"
+                case "$state" in
+                    SUCCESSFUL) ok "Pipeline #$num on $branch: $state (${SECONDS}s)"; return 0 ;;
+                    PAUSED) warn "Pipeline #$num on $branch is paused at a manual step (${SECONDS}s)"; return 3 ;;
+                    FAILED | ERROR | STOPPED | EXPIRED | HALTED)
+                        fail "Pipeline #$num on $branch: $state (${SECONDS}s)"
+                        return 1
+                        ;;
+                esac
+            elif [ "$SECONDS" -ge "$grace" ]; then
+                die "No pipeline for $branch at ${commit:0:8} in the last 30 runs."
+            fi
+        else
+            errors=$((errors + 1))
+            [ "$errors" -lt 5 ] || die "Bitbucket request failed $errors times in a row."
+        fi
+        if [ "$SECONDS" -ge "$timeout" ]; then
+            fail "Gave up after ${SECONDS}s, last state: ${state:-none}."
+            return 124
+        fi
+        sleep "$interval"
+    done
+}
+
 cmd_trigger() {
     local selector="$1" branch="$2" pipelines
     if ! require_auth; then
@@ -249,6 +288,7 @@ ${BOLD}USAGE${RESET}
 ${BOLD}FLAGS${RESET}
   ${CYAN}-t${RESET}, ${CYAN}--trigger${RESET} [name] [branch]   trigger a custom pipeline (picker if omitted)
   ${CYAN}-v${RESET}, ${CYAN}--view${RESET}                      recent pipeline runs with live status
+  ${CYAN}-w${RESET}, ${CYAN}--wait${RESET} [branch]             wait for the pushed commit's run; exit 0 ok, 3 paused
   ${CYAN}-d${RESET}, ${CYAN}--deploy${RESET} [branch]           open the deployed test environment (offer trigger if absent)
   ${CYAN}-e${RESET}, ${CYAN}--exists${RESET} [branch]           check whether a test environment exists
   ${CYAN}-b${RESET}, ${CYAN}--bitbucket${RESET}                 open the repository's Pipelines page
@@ -303,6 +343,7 @@ case "$1" in
     "") interactive ;;
     -t | --trigger) cmd_trigger "$2" "$3" ;;
     -v | --view) cmd_view ;;
+    -w | --wait) cmd_wait "$2" ;;
     -d | --deploy) cmd_deploy "$2" ;;
     -e | --exists) cmd_exists "$2" ;;
     -b | --bitbucket) cmd_bitbucket ;;
