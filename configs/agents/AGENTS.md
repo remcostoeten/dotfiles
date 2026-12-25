@@ -114,3 +114,5 @@ When `mkdir` fails, another agent is working: wait or tell me. `touch` the claim
 ## Review bots
 
 When asked to babysit a pull request, fix valid bot feedback. When a comment is not worth addressing, reply with the reason and resolve it. Start the reply with `Replying on behalf of Remco:`.
+
+Wait for CI with a command that ends on every final state, not with `sleep` or a `grep` for one word. On GitHub that is `gh pr checks <number> --watch`, which counts skipped checks as finished. On Bitbucket it is `pipeline --wait <branch>`. Run either in the background when it can take more than a few minutes.
